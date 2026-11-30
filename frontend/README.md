@@ -1,4 +1,4 @@
-# MediPredict — Hospital Readmission Risk Evaluation System
+# Cava+ — Hospital Readmission Risk Evaluation System
 
 An AI-powered, government-portal-inspired clinical decision support system for evaluating 30-day diabetic patient hospital readmission risk.
 
@@ -41,7 +41,7 @@ Hospital_Readmission_pred/
 
 ## 2. Four Horizontal Tabs Structure
 
-When opening `http://127.0.0.1:3000`, the application directly displays the full MediPredict platform with four horizontal navigation tabs:
+When opening `http://127.0.0.1:3000`, the application directly displays the full Cava+ platform with four horizontal navigation tabs:
 
 1. **Problem Statement & Overview (Default):**
    - High-level clinical problem statement and machine learning solution.
@@ -92,7 +92,7 @@ Open a second terminal in the project root directory:
 python -m http.server 3000 --directory frontend
 ```
 
-### Step 3: Access MediPredict
+### Step 3: Access Cava+
 Open your browser and navigate to:
 ```
 http://127.0.0.1:3000

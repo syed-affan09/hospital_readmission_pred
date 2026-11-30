@@ -1,5 +1,5 @@
 # ==============================================================================
-# MEDIPREDICT — RELATIONAL DATABASE MODULE (SQLite 3)
+# CAVA+ — RELATIONAL DATABASE MODULE (SQLite 3)
 # Manages connection, schema initialization, audit logging, and IST timestamping.
 # ==============================================================================
 

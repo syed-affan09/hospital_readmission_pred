@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32" fill="none">
+  <defs>
+    <linearGradient id="cava-fav-bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0a192f"/>
+      <stop offset="100%" stop-color="#112948"/>
+    </linearGradient>
+  </defs>
+  <rect width="32" height="32" rx="8" fill="url(#cava-fav-bg)"/>
+  <rect x="0.75" y="0.75" width="30.5" height="30.5" rx="7.25" stroke="#1e3a5f" stroke-width="1.2" fill="none"/>
+  <!-- Stylized C -->
+  <path d="M 19.6 10.4 A 7.6 7.6 0 1 0 19.6 21.6" stroke="#2dd4bf" stroke-width="2.8" stroke-linecap="round" fill="none"/>
+  <!-- Stylized + -->
+  <path d="M 19.5 16 h 5.8 M 22.4 13.1 v 5.8" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round"/>
+</svg>

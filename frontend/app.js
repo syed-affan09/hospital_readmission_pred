@@ -1,6 +1,6 @@
 /**
  * ==============================================================================
- * MEDIPREDICT — APPLICATION JAVASCRIPT
+ * CAVA+ — APPLICATION JAVASCRIPT
  * Pure Vanilla JavaScript (ES6) — No External Frameworks
  *
  * Modules:
@@ -8,7 +8,7 @@
  * 2. DATASET_FIELDS: Metadata for all 50 clinical dataset features
  * 3. ApiService: Native fetch() client for FastAPI (/health, /predict, /audit-trail)
  * 4. UI: Shared visualization, risk gauge, toast, and strict status indicator
- * 5. MediApp: Master Four-Tab Application Controller
+ * 5. CavaApp: Master Four-Tab Application Controller (aliased to MediApp)
  * ==============================================================================
  */
 
@@ -303,9 +303,9 @@ const UI = {
 };
 
 /* ------------------------------------------------------------------------------
-   5. MEDIPREDICT MASTER APPLICATION CONTROLLER
+   5. CAVA+ MASTER APPLICATION CONTROLLER
    ------------------------------------------------------------------------------ */
-const MediApp = {
+const CavaApp = {
   currentTab: "overview",
   activePatientData: null,
   activeFilterCategory: "all",
@@ -583,14 +583,14 @@ const MediApp = {
             </div>
 
             <!-- Recommendation Form -->
-            <form id="doctor-recommendation-form" class="recommendations-form" onsubmit="MediApp.handleSendRecommendation(event, ${predData.patient_id})">
+            <form id="doctor-recommendation-form" class="recommendations-form" onsubmit="CavaApp.handleSendRecommendation(event, ${predData.patient_id})">
               <!-- Primary Recommendation (Required Dropdown) -->
               <div class="form-group mb-3">
                 <label for="rec-primary-select" class="form-label font-medium text-sm flex items-center justify-between mb-1">
                   <span>Primary Recommendation <span class="text-danger">*</span></span>
                   <span class="text-xs text-muted font-normal">Required</span>
                 </label>
-                <select id="rec-primary-select" class="form-control rec-select-input" required onchange="MediApp.handlePrimaryRecChange(this)">
+                <select id="rec-primary-select" class="form-control rec-select-input" required onchange="CavaApp.handlePrimaryRecChange(this)">
                   <option value="" disabled selected>-- Select a primary recommendation --</option>
                   <option value="Schedule physician follow-up within 7 days.">Schedule physician follow-up within 7 days.</option>
                   <option value="Conduct discharge medication reconciliation.">Conduct discharge medication reconciliation.</option>
@@ -1207,7 +1207,7 @@ const MediApp = {
         <tr>
           <td><strong class="pred-id-mono">${UI.escapeHtml(predId)}</strong></td>
           <td>
-            <a href="javascript:void(0)" class="patient-id-link" onclick="MediApp.loadPatient(${r.patient_id})" title="Click to load Patient #${r.patient_id}">
+            <a href="javascript:void(0)" class="patient-id-link" onclick="CavaApp.loadPatient(${r.patient_id})" title="Click to load Patient #${r.patient_id}">
               #${r.patient_id}
             </a>
           </td>
@@ -1229,7 +1229,7 @@ const MediApp = {
             <span class="audit-timestamp-text">${UI.escapeHtml(istTime)}</span>
           </td>
           <td>
-            <button class="btn btn-secondary btn-sm" onclick="MediApp.loadPatient(${r.patient_id})" title="Inspect full clinical dossier">
+            <button class="btn btn-secondary btn-sm" onclick="CavaApp.loadPatient(${r.patient_id})" title="Inspect full clinical dossier">
               Inspect &rarr;
             </button>
           </td>
@@ -1260,7 +1260,7 @@ const MediApp = {
 
     const totalPages = Math.ceil(total / this.auditPageSize);
     let html = `
-      <button type="button" class="pagination-btn" ${this.auditPage <= 1 ? 'disabled' : ''} onclick="MediApp.goToAuditPage(${this.auditPage - 1})">
+      <button type="button" class="pagination-btn" ${this.auditPage <= 1 ? 'disabled' : ''} onclick="CavaApp.goToAuditPage(${this.auditPage - 1})">
         &larr; Prev
       </button>
     `;
@@ -1268,7 +1268,7 @@ const MediApp = {
     for (let p = 1; p <= totalPages; p++) {
       if (p === 1 || p === totalPages || (p >= this.auditPage - 1 && p <= this.auditPage + 1)) {
         html += `
-          <button type="button" class="pagination-btn ${p === this.auditPage ? 'active' : ''}" onclick="MediApp.goToAuditPage(${p})">
+          <button type="button" class="pagination-btn ${p === this.auditPage ? 'active' : ''}" onclick="CavaApp.goToAuditPage(${p})">
             ${p}
           </button>
         `;
@@ -1278,7 +1278,7 @@ const MediApp = {
     }
 
     html += `
-      <button type="button" class="pagination-btn" ${this.auditPage >= totalPages ? 'disabled' : ''} onclick="MediApp.goToAuditPage(${this.auditPage + 1})">
+      <button type="button" class="pagination-btn" ${this.auditPage >= totalPages ? 'disabled' : ''} onclick="CavaApp.goToAuditPage(${this.auditPage + 1})">
         Next &rarr;
       </button>
     `;
@@ -1318,7 +1318,7 @@ const MediApp = {
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.setAttribute("href", url);
-    link.setAttribute("download", `medipredict_audit_trail_ist_${new Date().toISOString().slice(0, 10)}.csv`);
+    link.setAttribute("download", `cava_plus_audit_trail_ist_${new Date().toISOString().slice(0, 10)}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -1327,6 +1327,10 @@ const MediApp = {
     UI.toast("CSV Exported", `Exported ${this.auditRecords.length} audit records formatted in IST.`, "success");
   }
 };
+
+const MediApp = CavaApp;
+window.CavaApp = CavaApp;
+window.MediApp = MediApp;
 
 function round(num, decimals = 2) {
   const factor = Math.pow(10, decimals);
@@ -1337,5 +1341,5 @@ function round(num, decimals = 2) {
    6. GLOBAL INITIALIZATION
    ------------------------------------------------------------------------------ */
 document.addEventListener("DOMContentLoaded", () => {
-  MediApp.init();
+  CavaApp.init();
 });

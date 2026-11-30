@@ -1,5 +1,5 @@
 # ==============================================================================
-# MEDIPREDICT — DATABASE CONNECTION & SMOKE TEST (SQLite 3 & IST Timestamps)
+# CAVA+ — DATABASE CONNECTION & SMOKE TEST (SQLite 3 & IST Timestamps)
 # ==============================================================================
 
 from database import get_db_connection, init_db, save_prediction, get_prediction_history, get_audit_summary, format_utc_to_ist

@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>MediPredict — Hospital Readmission Risk AI</title>
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36' fill='none'><rect width='36' height='36' rx='9' fill='%230f2744'/><path d='M18 8v5m0 10v5M8 18h5m10 0h5' stroke='%230d9488' stroke-width='2.5' stroke-linecap='round'/><path d='M11 18h3.5l2-4 3 8 2-4h3.5' stroke='%232dd4bf' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/></svg>">
+  <title>Cava+ — Hospital Readmission Risk AI</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32' fill='none'><rect width='32' height='32' rx='8' fill='%230a192f'/><rect x='0.75' y='0.75' width='30.5' height='30.5' rx='7.25' stroke='%231e3a5f' stroke-width='1.2' fill='none'/><path d='M 19.6 10.4 A 7.6 7.6 0 1 0 19.6 21.6' stroke='%232dd4bf' stroke-width='2.8' stroke-linecap='round' fill='none'/><path d='M 19.5 16 h 5.8 M 22.4 13.1 v 5.8' stroke='%23ffffff' stroke-width='2.4' stroke-linecap='round'/></svg>">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -17,14 +17,25 @@
       <div class="brand-wrapper">
         <div class="brand-logo-icon">
           <svg viewBox="0 0 40 40" width="38" height="38" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <rect width="40" height="40" rx="10" fill="#0f2744"/>
-            <path d="M20 9v6m0 10v6M9 20h6m10 0h6" stroke="#0d9488" stroke-width="2.5" stroke-linecap="round"/>
-            <path d="M12 20h3.5l2.2-4.5 3 9 2.3-4.5h4" stroke="#2dd4bf" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            <defs>
+              <linearGradient id="cava-bg" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#0a192f"/>
+                <stop offset="100%" stop-color="#112948"/>
+              </linearGradient>
+              <linearGradient id="cava-teal" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#2dd4bf"/>
+                <stop offset="100%" stop-color="#0d9488"/>
+              </linearGradient>
+            </defs>
+            <rect width="40" height="40" rx="10" fill="url(#cava-bg)"/>
+            <rect x="0.75" y="0.75" width="38.5" height="38.5" rx="9.25" stroke="#1e3a5f" stroke-width="1.5" fill="none"/>
+            <path d="M 24.5 13 A 9.5 9.5 0 1 0 24.5 27" stroke="url(#cava-teal)" stroke-width="3.5" stroke-linecap="round" fill="none"/>
+            <path d="M 24.5 20 H 31.5 M 28 16.5 V 23.5" stroke="#ffffff" stroke-width="2.8" stroke-linecap="round"/>
           </svg>
         </div>
         <div class="brand-text">
           <div class="brand-title">
-            <span class="brand-medi">Medi</span><span class="brand-predict">Predict</span>
+            <span class="brand-cava">Cava</span><span class="brand-plus">+</span>
           </div>
           <span class="brand-tagline">Clinical Readmission AI</span>
         </div>
@@ -43,7 +54,7 @@
        ======================================================================== -->
   <nav class="portal-nav-bar">
     <div class="container nav-tabs-container">
-      <button class="nav-tab-btn active" data-tab="overview" onclick="MediApp.switchTab('overview')">
+      <button class="nav-tab-btn active" data-tab="overview" onclick="CavaApp.switchTab('overview')">
         <span class="nav-tab-icon">
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
@@ -55,7 +66,7 @@
         <span class="nav-tab-label">Problem Statement &amp; Overview</span>
       </button>
 
-      <button class="nav-tab-btn" data-tab="doctor" onclick="MediApp.switchTab('doctor')">
+      <button class="nav-tab-btn" data-tab="doctor" onclick="CavaApp.switchTab('doctor')">
         <span class="nav-tab-icon">
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M4.8 2.3A.3.3 0 1 0 5 2H4a2 2 0 0 0-2 2v5a6 6 0 0 0 6 6v0a6 6 0 0 0 6-6V4a2 2 0 0 0-2-2h-1a.2.2 0 1 0 .3.3"/>
@@ -66,7 +77,7 @@
         <span class="nav-tab-label">Doctor Portal</span>
       </button>
 
-      <button class="nav-tab-btn" data-tab="model" onclick="MediApp.switchTab('model')">
+      <button class="nav-tab-btn" data-tab="model" onclick="CavaApp.switchTab('model')">
         <span class="nav-tab-icon">
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <line x1="4" y1="21" x2="4" y2="14"/>
@@ -83,7 +94,7 @@
         <span class="nav-tab-label">AI Model &amp; Prediction Insights</span>
       </button>
 
-      <button class="nav-tab-btn" data-tab="audit" onclick="MediApp.switchTab('audit')">
+      <button class="nav-tab-btn" data-tab="audit" onclick="CavaApp.switchTab('audit')">
         <span class="nav-tab-icon">
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <ellipse cx="12" cy="5" rx="9" ry="3"/>
@@ -115,7 +126,7 @@
 
           <h1 class="hero-title">Hospital Readmission Risk Stratification System</h1>
           <p class="hero-description">
-            MediPredict applies machine learning to historical diabetic inpatient hospital records to evaluate the probability of unscheduled readmission within 30 days of discharge. Attending physicians search by Patient ID to access encounter telemetry, evaluate calibrated model predictions, and guide targeted post-discharge care.
+            Cava+ applies machine learning to historical diabetic inpatient hospital records to evaluate the probability of unscheduled readmission within 30 days of discharge. Attending physicians search by Patient ID to access encounter telemetry, evaluate calibrated model predictions, and guide targeted post-discharge care.
           </p>
 
           <!-- 4 Core Scope Cards -->
@@ -203,10 +214,10 @@
                   <polyline points="22 4 12 14.01 9 11.01"/>
                 </svg>
               </div>
-              <h3 class="info-card-title">The MediPredict Solution</h3>
+              <h3 class="info-card-title">The Cava+ Solution</h3>
             </div>
             <p>
-              MediPredict bridges electronic health telemetry with an automated machine learning inference pipeline:
+              Cava+ bridges electronic health telemetry with an automated machine learning inference pipeline:
             </p>
             <ul class="bullet-list mt-3">
               <li><strong>Instant Lookup:</strong> Doctors query by Patient ID; all clinical encounter telemetry loads instantly.</li>
@@ -385,19 +396,19 @@
           <div class="quick-samples-wrapper mt-4">
             <span class="quick-samples-label">Quick Test Sample IDs:</span>
             <div class="quick-samples-chips">
-              <button type="button" class="sample-chip" onclick="MediApp.loadPatient(8222157)">
+              <button type="button" class="sample-chip" onclick="CavaApp.loadPatient(8222157)">
                 <span class="chip-id">#8222157</span>
                 <span class="chip-meta">Female &bull; Stay 1d &bull; Age [0-10)</span>
               </button>
-              <button type="button" class="sample-chip" onclick="MediApp.loadPatient(85504905)">
+              <button type="button" class="sample-chip" onclick="CavaApp.loadPatient(85504905)">
                 <span class="chip-id">#85504905</span>
                 <span class="chip-meta">Female &bull; Stay 7d &bull; Age [40-50)</span>
               </button>
-              <button type="button" class="sample-chip" onclick="MediApp.loadPatient(55629189)">
+              <button type="button" class="sample-chip" onclick="CavaApp.loadPatient(55629189)">
                 <span class="chip-id">#55629189</span>
                 <span class="chip-meta">Female &bull; Stay 3d &bull; Age [10-20)</span>
               </button>
-              <button type="button" class="sample-chip" onclick="MediApp.loadPatient(86047875)">
+              <button type="button" class="sample-chip" onclick="CavaApp.loadPatient(86047875)">
                 <span class="chip-id">#86047875</span>
                 <span class="chip-meta">Female &bull; Stay 2d &bull; Age [20-30)</span>
               </button>
@@ -421,7 +432,7 @@
 
         <!-- Complete Loaded Patient File Container -->
         <div id="patient-content" class="hidden">
-          <!-- Dynamic Prediction Result Card (Rendered via MediApp.renderPredictionResult) -->
+          <!-- Dynamic Prediction Result Card (Rendered via CavaApp.renderPredictionResult) -->
           <div id="patient-prediction-card"></div>
 
           <!-- Structured Patient Details (Organized into Demographics, Admission, Clinical Cards) -->
@@ -609,11 +620,11 @@
               <h3 class="card-title">1-Click Clinical Demonstration Scenarios</h3>
               <p class="text-xs text-muted mt-1">Select any clinical archetype below to test the trained machine learning pipeline response:</p>
             </div>
-            <button type="button" class="btn btn-secondary btn-sm" onclick="MediApp.resetSimulator()">Reset to Default</button>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="CavaApp.resetSimulator()">Reset to Default</button>
           </div>
 
           <div class="scenarios-grid">
-            <div class="scenario-card scenario-severe" onclick="MediApp.applyScenario('severe')">
+            <div class="scenario-card scenario-severe" onclick="CavaApp.applyScenario('severe')">
               <div class="scenario-header">
                 <div class="flex items-center gap-2">
                   <span class="scenario-icon text-danger">
@@ -630,7 +641,7 @@
               <div class="scenario-sub">Patient #85504905 &bull; Stay 7d &bull; Inpatient Admissions: 3 &bull; Meds: 21</div>
             </div>
 
-            <div class="scenario-card scenario-moderate" onclick="MediApp.applyScenario('moderate')">
+            <div class="scenario-card scenario-moderate" onclick="CavaApp.applyScenario('moderate')">
               <div class="scenario-header">
                 <div class="flex items-center gap-2">
                   <span class="scenario-icon text-warning">
@@ -647,7 +658,7 @@
               <div class="scenario-sub">Patient #55629189 &bull; Stay 3d &bull; Near Decision Threshold (0.46)</div>
             </div>
 
-            <div class="scenario-card scenario-optimal" onclick="MediApp.applyScenario('optimal')">
+            <div class="scenario-card scenario-optimal" onclick="CavaApp.applyScenario('optimal')">
               <div class="scenario-header">
                 <div class="flex items-center gap-2">
                   <span class="scenario-icon text-teal">
@@ -683,7 +694,7 @@
                 <label class="slider-label">Length of Stay (Time in Hospital)</label>
                 <span class="slider-value-pill" id="val-stay">4 Days</span>
               </div>
-              <input type="range" id="slider-stay" min="1" max="14" value="4" class="range-slider" oninput="MediApp.updateSimulator()">
+              <input type="range" id="slider-stay" min="1" max="14" value="4" class="range-slider" oninput="CavaApp.updateSimulator()">
               <div class="slider-scale flex justify-between text-xs text-muted">
                 <span>1 Day (Minor stay)</span>
                 <span>Critical Threshold: &gt;5 Days</span>
@@ -697,7 +708,7 @@
                 <label class="slider-label">Prior Inpatient Admissions (Past 12 Months)</label>
                 <span class="slider-value-pill" id="val-inpatient">1 Admission</span>
               </div>
-              <input type="range" id="slider-inpatient" min="0" max="8" value="1" class="range-slider range-red" oninput="MediApp.updateSimulator()">
+              <input type="range" id="slider-inpatient" min="0" max="8" value="1" class="range-slider range-red" oninput="CavaApp.updateSimulator()">
               <div class="slider-scale flex justify-between text-xs text-muted">
                 <span>0 (No prior stay)</span>
                 <span>High Frequency: &gt;2</span>
@@ -711,7 +722,7 @@
                 <label class="slider-label">Administered Distinct Medications</label>
                 <span class="slider-value-pill" id="val-meds">15 Medications</span>
               </div>
-              <input type="range" id="slider-meds" min="1" max="60" value="15" class="range-slider range-blue" oninput="MediApp.updateSimulator()">
+              <input type="range" id="slider-meds" min="1" max="60" value="15" class="range-slider range-blue" oninput="CavaApp.updateSimulator()">
               <div class="slider-scale flex justify-between text-xs text-muted">
                 <span>1 (Monotherapy)</span>
                 <span>Polypharmacy: &gt;16</span>
@@ -725,7 +736,7 @@
                 <label class="slider-label">Total Diagnoses Recorded</label>
                 <span class="slider-value-pill" id="val-diag">6 Diagnoses</span>
               </div>
-              <input type="range" id="slider-diag" min="1" max="16" value="6" class="range-slider range-teal" oninput="MediApp.updateSimulator()">
+              <input type="range" id="slider-diag" min="1" max="16" value="6" class="range-slider range-teal" oninput="CavaApp.updateSimulator()">
               <div class="slider-scale flex justify-between text-xs text-muted">
                 <span>1 (Isolated)</span>
                 <span>Multi-morbid: &gt;8</span>
@@ -742,14 +753,34 @@
                 <span id="sim-status-badge" class="badge badge-low-subtle text-sm font-bold">LOW RISK</span>
               </div>
 
-              <div class="text-center py-4">
+              <div class="sim-score-card-body text-center py-4">
                 <div class="text-xs text-muted uppercase tracking-wider mb-1">30-Day Readmission Risk Score</div>
                 <div class="sim-big-score" id="sim-score-display">34.8<span class="text-sm text-muted"> / 100</span></div>
-                <div class="sim-meter-bar-wrapper mt-3">
+                
+                <!-- Decision Threshold Information Badge: clearly separated below the score and above the bar -->
+                <div class="sim-threshold-badge-wrap">
+                  <span class="sim-threshold-badge" title="Model classification cutoff: 0.46 (46.0%)">
+                    <span class="sim-threshold-badge-dot"></span>
+                    Decision Threshold: <strong>46%</strong>
+                  </span>
+                </div>
+
+                <!-- Progress Bar with visible 46% threshold marker -->
+                <div class="sim-meter-bar-wrapper">
                   <div class="sim-meter-bar" id="sim-meter-bar" style="width: 34.8%;"></div>
-                  <div class="sim-threshold-marker" style="left: 46%;" title="Decision Threshold: 0.46">
-                    <span class="threshold-marker-tag">Threshold: 46%</span>
+                  <div class="sim-threshold-marker" style="left: 46%;" title="Decision Threshold Cutoff: 46%">
+                    <div class="sim-threshold-notch"></div>
                   </div>
+                </div>
+
+                <!-- Sub-bar scale & marker label: completely separate, no overlap -->
+                <div class="sim-meter-scale">
+                  <span>0% (Low Risk)</span>
+                  <span class="sim-scale-threshold-tag" title="Cutoff: 46%">
+                    <span class="sim-scale-threshold-arrow">▲</span>
+                    <span>46% Cutoff</span>
+                  </span>
+                  <span>100% (High Risk)</span>
                 </div>
               </div>
 
@@ -1052,7 +1083,7 @@
             <p class="view-subtitle">Immutable audit trail of patient readmission risk assessments, decision threshold comparisons, and clinical outcomes.</p>
           </div>
           <div class="audit-header-actions flex items-center gap-3">
-            <button type="button" class="btn btn-secondary btn-sm" id="audit-refresh-btn" onclick="MediApp.refreshAuditTrail(true)">
+            <button type="button" class="btn btn-secondary btn-sm" id="audit-refresh-btn" onclick="CavaApp.refreshAuditTrail(true)">
               <span id="refresh-spinner" class="refresh-icon">
                 <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                   <path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/>
@@ -1060,7 +1091,7 @@
               </span>
               Refresh Table
             </button>
-            <button type="button" class="btn btn-teal btn-sm" onclick="MediApp.exportAuditCSV()">
+            <button type="button" class="btn btn-teal btn-sm" onclick="CavaApp.exportAuditCSV()">
               <span class="export-icon">
                 <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                   <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
@@ -1146,24 +1177,24 @@
                   <line x1="21" y1="21" x2="16.65" y2="16.65"/>
                 </svg>
               </span>
-              <input type="text" id="audit-search-input" class="form-control" placeholder="Search by Patient ID (e.g. 8222157)..." oninput="MediApp.filterAuditTable()">
+              <input type="text" id="audit-search-input" class="form-control" placeholder="Search by Patient ID (e.g. 8222157)..." oninput="CavaApp.filterAuditTable()">
             </div>
             <div class="filter-dropdown-box">
-              <select id="audit-status-filter" class="form-control" onchange="MediApp.filterAuditTable()">
+              <select id="audit-status-filter" class="form-control" onchange="CavaApp.filterAuditTable()">
                 <option value="all">All Risk Categories</option>
                 <option value="High">High Risk Only (&ge; 46%)</option>
                 <option value="Low">Low Risk Only (&lt; 46%)</option>
               </select>
             </div>
             <div class="sort-dropdown-box">
-              <select id="audit-sort-order" class="form-control" onchange="MediApp.filterAuditTable()">
+              <select id="audit-sort-order" class="form-control" onchange="CavaApp.filterAuditTable()">
                 <option value="newest">Sort: Newest First</option>
                 <option value="oldest">Sort: Oldest First</option>
                 <option value="risk-desc">Sort: Highest Risk First</option>
                 <option value="risk-asc">Sort: Lowest Risk First</option>
               </select>
             </div>
-            <button type="button" class="btn btn-secondary btn-sm" id="audit-reset-filter-btn" onclick="MediApp.resetAuditFilters()" title="Reset Filters">
+            <button type="button" class="btn btn-secondary btn-sm" id="audit-reset-filter-btn" onclick="CavaApp.resetAuditFilters()" title="Reset Filters">
               Clear Filters
             </button>
           </div>
@@ -1280,7 +1311,7 @@
         </div>
       </div>
       <div class="footer-copy text-right">
-        <span>&copy; MediPredict System &bull; Hospital Readmission Risk Evaluation</span>
+        <span>&copy; Cava+ &bull; Hospital Readmission Risk Evaluation</span>
       </div>
     </div>
   </footer>

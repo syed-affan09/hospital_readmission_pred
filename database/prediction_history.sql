@@ -1,5 +1,5 @@
 -- ==============================================================================
--- MEDIPREDICT — RELATIONAL DATABASE SCHEMA (SQLite 3)
+-- CAVA+ — RELATIONAL DATABASE SCHEMA (SQLite 3)
 -- Database File: database/hospital_readmission.db
 -- Table: prediction_history
 -- ==============================================================================
