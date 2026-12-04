@@ -102,21 +102,63 @@ const DATASET_FIELDS = [
    3. CENTRALIZED API SERVICE (FastAPI Client)
    ------------------------------------------------------------------------------ */
 const ApiService = {
+  AUTH_TOKEN_KEY: "cava_auth_token",
+  AUTH_USER_KEY: "cava_doctor_user",
+
   getBaseUrl() {
     return CONFIG.getApiBaseUrl();
   },
 
+  getToken() {
+    try {
+      return localStorage.getItem(this.AUTH_TOKEN_KEY);
+    } catch (_) {
+      return null;
+    }
+  },
+
+  setSession(token, doctor) {
+    try {
+      if (token) localStorage.setItem(this.AUTH_TOKEN_KEY, token);
+      if (doctor) localStorage.setItem(this.AUTH_USER_KEY, JSON.stringify(doctor));
+    } catch (_) {}
+  },
+
+  clearSession() {
+    try {
+      localStorage.removeItem(this.AUTH_TOKEN_KEY);
+      localStorage.removeItem(this.AUTH_USER_KEY);
+    } catch (_) {}
+  },
+
+  getStoredDoctor() {
+    try {
+      const raw = localStorage.getItem(this.AUTH_USER_KEY);
+      return raw ? JSON.parse(raw) : null;
+    } catch (_) {
+      return null;
+    }
+  },
+
   async request(endpoint, options = {}) {
     const baseUrl = this.getBaseUrl();
-    const url = `${baseUrl}${endpoint.startsWith("/") ? "" : "/"}${endpoint}`;
+    const cleanEndpoint = endpoint.startsWith("/") ? endpoint : `/${endpoint}`;
+    const url = `${baseUrl}${cleanEndpoint}`;
+    const token = this.getToken();
+
+    const headers = {
+      "Content-Type": "application/json",
+      "Accept": "application/json",
+      ...(options.headers || {})
+    };
+    if (token && !headers.Authorization) {
+      headers.Authorization = `Bearer ${token}`;
+    }
+
     const config = {
       method: options.method || "GET",
-      headers: {
-        "Content-Type": "application/json",
-        "Accept": "application/json",
-        ...(options.headers || {})
-      },
-      ...options
+      ...options,
+      headers
     };
 
     try {
@@ -135,6 +177,18 @@ const ApiService = {
         const error = new Error(typeof errorDetail === "object" ? JSON.stringify(errorDetail) : errorDetail);
         error.status = response.status;
         error.data = data;
+
+        if (
+          response.status === 401 &&
+          !cleanEndpoint.startsWith("/auth/login") &&
+          !cleanEndpoint.startsWith("/auth/signup") &&
+          !cleanEndpoint.startsWith("/auth/me")
+        ) {
+          this.clearSession();
+          if (window.CavaApp && typeof window.CavaApp.onSessionExpired === "function") {
+            window.CavaApp.onSessionExpired();
+          }
+        }
         throw error;
       }
 
@@ -146,6 +200,34 @@ const ApiService = {
       }
       throw err;
     }
+  },
+
+  /**
+   * Authentication Endpoints
+   */
+  async login(identifier, password) {
+    return this.request("/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ identifier, password })
+    });
+  },
+
+  async signup(payload) {
+    return this.request("/auth/signup", {
+      method: "POST",
+      body: JSON.stringify(payload)
+    });
+  },
+
+  async getMe() {
+    return this.request("/auth/me", { method: "GET" });
+  },
+
+  async logout() {
+    try {
+      await this.request("/auth/logout", { method: "POST" });
+    } catch (_) {}
+    this.clearSession();
   },
 
   /**
@@ -363,7 +445,13 @@ const UI = {
    5. CAVA+ MASTER APPLICATION CONTROLLER
    ------------------------------------------------------------------------------ */
 const CavaApp = {
-  currentTab: "overview",
+  currentView: "landing",
+  currentTab: "doctor",
+  currentDoctor: null,
+  pendingTab: null,
+  pendingPatientId: null,
+  healthCheckIntervalId: null,
+  dashboardBootstrapped: false,
   activePatientData: null,
   activePatientVisits: [],
   activeVisitEncounterId: null,
@@ -372,43 +460,408 @@ const CavaApp = {
   activeSearchKeyword: "",
   auditRecords: [],
 
-  init() {
-    // 1. Initial health check & recurring ping
-    UI.checkBackendStatus();
-    setInterval(() => UI.checkBackendStatus(), 15000);
-
-    // 2. Setup Doctor search form listeners
+  async init() {
+    // 1. Setup listeners & simulator
     this.setupDoctorListeners();
-
-    // 3. Initialize Simulator with default values
     this.updateSimulator();
 
-    // 4. Load initial SQLite audit trail stats & saved custom patients
-    this.refreshAuditTrail(false);
-    this.refreshSavedPatients(false);
+    // Handle browser back/forward navigation cleanly
+    window.addEventListener("popstate", () => {
+      this.resolveInitialRoute(false);
+    });
 
-    // 5. Check if URL specifies a tab or patient
+    // 2. Resolve route and enforce authentication on dashboard views
+    await this.resolveInitialRoute(true);
+  },
+
+  async resolveInitialRoute(verifySession = true) {
+    const path = (window.location.pathname || "/").toLowerCase();
     const urlParams = new URLSearchParams(window.location.search);
     const tabParam = urlParams.get("tab");
     const patientParam = urlParams.get("patient_id");
 
-    if (tabParam && ["overview", "doctor", "model", "audit"].includes(tabParam)) {
-      this.switchTab(tabParam);
-    } else {
-      this.switchTab("overview"); // Tab 1 by default
+    const requestedDashboard =
+      path.endsWith("/dashboard") ||
+      (tabParam && ["doctor", "model", "audit"].includes(tabParam)) ||
+      Boolean(patientParam);
+
+    if (tabParam && ["doctor", "model", "audit"].includes(tabParam)) {
+      this.pendingTab = tabParam;
+    }
+    if (patientParam) {
+      this.pendingPatientId = patientParam;
     }
 
-    if (patientParam) {
-      this.switchTab("doctor");
-      this.loadPatient(patientParam);
+    const token = ApiService.getToken();
+    let authenticatedDoctor = null;
+
+    if (token) {
+      if (verifySession || !this.currentDoctor) {
+        try {
+          const res = await ApiService.getMe();
+          authenticatedDoctor = res.doctor || ApiService.getStoredDoctor();
+          this.currentDoctor = authenticatedDoctor;
+        } catch (_) {
+          ApiService.clearSession();
+          this.currentDoctor = null;
+        }
+      } else {
+        authenticatedDoctor = this.currentDoctor;
+      }
+    }
+
+    if (requestedDashboard) {
+      if (!authenticatedDoctor) {
+        this.showAuthNotice("Please sign in as a doctor to access the Cava+ clinical dashboard.");
+        this.navigateTo("login", { replace: true });
+        return;
+      }
+      this.enterDashboard(authenticatedDoctor, {
+        tab: this.pendingTab || "doctor",
+        patientId: this.pendingPatientId,
+        updateHistory: false
+      });
+      return;
+    }
+
+    if (path.endsWith("/login")) {
+      if (authenticatedDoctor) {
+        this.enterDashboard(authenticatedDoctor, { tab: "doctor", updateHistory: true });
+      } else {
+        this.navigateTo("login", { replace: false });
+      }
+      return;
+    }
+
+    // Default root URL: always present the Landing Page first
+    this.navigateTo("landing", { replace: false });
+  },
+
+  navigateTo(view, options = {}) {
+    const landingEl = document.getElementById("landing-view");
+    const loginEl = document.getElementById("login-view");
+    const dashboardEl = document.getElementById("dashboard-view");
+
+    if (view === "dashboard" && !this.currentDoctor) {
+      this.showAuthNotice("Authentication required. Please log in to open the dashboard.");
+      view = "login";
+    }
+
+    this.currentView = view;
+
+    if (landingEl) landingEl.classList.toggle("hidden", view !== "landing");
+    if (loginEl) loginEl.classList.toggle("hidden", view !== "login");
+    if (dashboardEl) dashboardEl.classList.toggle("hidden", view !== "dashboard");
+
+    if (view === "landing") {
+      const ctaBtn = document.getElementById("landing-login-cta");
+      if (ctaBtn) {
+        const span = ctaBtn.querySelector("span");
+        if (span) span.textContent = this.currentDoctor ? "Open Doctor Dashboard" : "Login / Sign Up";
+        ctaBtn.onclick = () => {
+          if (this.currentDoctor) {
+            this.enterDashboard(this.currentDoctor, { tab: "doctor", updateHistory: true });
+          } else {
+            this.navigateTo("login");
+          }
+        };
+      }
+      const topBtn = document.querySelector(".landing-top-login-btn");
+      if (topBtn) {
+        topBtn.textContent = this.currentDoctor ? "Open Dashboard \u2192" : "Doctor Portal Sign In \u2192";
+        topBtn.onclick = () => {
+          if (this.currentDoctor) {
+            this.enterDashboard(this.currentDoctor, { tab: "doctor", updateHistory: true });
+          } else {
+            this.navigateTo("login");
+          }
+        };
+      }
+    }
+
+    if (options.updateHistory !== false) {
+      try {
+        const targetPath = view === "login" ? "/login" : view === "dashboard" ? "/dashboard" : "/";
+        if (window.location.pathname !== targetPath) {
+          const fn = options.replace ? "replaceState" : "pushState";
+          window.history[fn]({ view }, "", targetPath);
+        }
+      } catch (_) {}
+    }
+
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  },
+
+  showAuthNotice(message) {
+    const noticeBox = document.getElementById("auth-notice-box");
+    if (!noticeBox) return;
+    if (message) {
+      noticeBox.textContent = message;
+      noticeBox.classList.remove("hidden");
+    } else {
+      noticeBox.textContent = "";
+      noticeBox.classList.add("hidden");
     }
   },
 
+  setAuthMode(mode) {
+    const isSignup = mode === "signup";
+    const loginTab = document.getElementById("auth-tab-login");
+    const signupTab = document.getElementById("auth-tab-signup");
+    const loginForm = document.getElementById("doctor-login-form");
+    const signupForm = document.getElementById("doctor-signup-form");
+    const subtitle = document.getElementById("auth-subtitle");
+    const loginErr = document.getElementById("login-error");
+    const signupErr = document.getElementById("signup-error");
+
+    if (loginTab) loginTab.classList.toggle("active", !isSignup);
+    if (signupTab) signupTab.classList.toggle("active", isSignup);
+    if (loginForm) loginForm.classList.toggle("hidden", isSignup);
+    if (signupForm) signupForm.classList.toggle("hidden", !isSignup);
+    if (loginErr) loginErr.classList.add("hidden");
+    if (signupErr) signupErr.classList.add("hidden");
+    if (subtitle) {
+      subtitle.textContent = isSignup
+        ? "Register your physician credentials to access Cava+"
+        : "Sign in to evaluate patient readmission risk";
+    }
+  },
+
+  togglePasswordVisibility(inputId, btnEl) {
+    const input = document.getElementById(inputId);
+    if (!input) return;
+    const isPassword = input.type === "password";
+    input.type = isPassword ? "text" : "password";
+    if (btnEl) {
+      const openEye = btnEl.querySelector(".eye-open");
+      const closedEye = btnEl.querySelector(".eye-closed");
+      if (openEye) openEye.classList.toggle("hidden", isPassword);
+      if (closedEye) closedEye.classList.toggle("hidden", !isPassword);
+      btnEl.setAttribute("aria-label", isPassword ? "Hide password" : "Show password");
+    }
+  },
+
+  async handleDoctorLogin(event) {
+    if (event) event.preventDefault();
+
+    const identifierEl = document.getElementById("login-identifier");
+    const passwordEl = document.getElementById("login-password");
+    const errorBox = document.getElementById("login-error");
+    const submitBtn = document.getElementById("btn-login-submit");
+
+    if (errorBox) {
+      errorBox.classList.add("hidden");
+      errorBox.textContent = "";
+    }
+    this.showAuthNotice("");
+
+    const identifier = identifierEl ? identifierEl.value.trim() : "";
+    const password = passwordEl ? passwordEl.value : "";
+
+    if (!identifier) {
+      if (errorBox) {
+        errorBox.textContent = "Please enter your email address or username.";
+        errorBox.classList.remove("hidden");
+      }
+      if (identifierEl) identifierEl.focus();
+      return;
+    }
+    if (!password) {
+      if (errorBox) {
+        errorBox.textContent = "Please enter your password.";
+        errorBox.classList.remove("hidden");
+      }
+      if (passwordEl) passwordEl.focus();
+      return;
+    }
+
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = "Signing in...";
+    }
+
+    try {
+      const res = await ApiService.login(identifier, password);
+      ApiService.setSession(res.access_token, res.doctor);
+      this.currentDoctor = res.doctor;
+      document.getElementById("doctor-login-form")?.reset();
+
+      const targetTab = this.pendingTab || "doctor";
+      const targetPatient = this.pendingPatientId;
+      this.pendingTab = null;
+      this.pendingPatientId = null;
+
+      this.enterDashboard(res.doctor, {
+        tab: targetTab,
+        patientId: targetPatient,
+        updateHistory: true
+      });
+      UI.toast("Welcome Back", `Signed in as ${res.doctor.full_name}`, "success");
+    } catch (err) {
+      if (errorBox) {
+        errorBox.textContent = err.message || "Invalid email/username or password.";
+        errorBox.classList.remove("hidden");
+      }
+    } finally {
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.innerHTML = "Sign In to Doctor Dashboard &rarr;";
+      }
+    }
+  },
+
+  async handleDoctorSignup(event) {
+    if (event) event.preventDefault();
+
+    const fullNameEl = document.getElementById("signup-fullname");
+    const usernameEl = document.getElementById("signup-username");
+    const specialtyEl = document.getElementById("signup-specialty");
+    const emailEl = document.getElementById("signup-email");
+    const passwordEl = document.getElementById("signup-password");
+    const confirmEl = document.getElementById("signup-confirm-password");
+    const errorBox = document.getElementById("signup-error");
+    const submitBtn = document.getElementById("btn-signup-submit");
+
+    const showErr = (msg, focusEl) => {
+      if (errorBox) {
+        errorBox.textContent = msg;
+        errorBox.classList.remove("hidden");
+      }
+      if (focusEl) focusEl.focus();
+    };
+
+    if (errorBox) {
+      errorBox.classList.add("hidden");
+      errorBox.textContent = "";
+    }
+    this.showAuthNotice("");
+
+    const full_name = fullNameEl ? fullNameEl.value.trim() : "";
+    const username = usernameEl ? usernameEl.value.trim() : "";
+    const specialty = specialtyEl ? specialtyEl.value.trim() : "";
+    const email = emailEl ? emailEl.value.trim() : "";
+    const password = passwordEl ? passwordEl.value : "";
+    const confirmPassword = confirmEl ? confirmEl.value : "";
+
+    if (full_name.length < 2) {
+      return showErr("Please enter your full name (at least 2 characters).", fullNameEl);
+    }
+    if (!/^[A-Za-z0-9_.\-]{3,50}$/.test(username)) {
+      return showErr("Username must be 3-50 characters using letters, numbers, '.', '_', or '-'.", usernameEl);
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return showErr("Please enter a valid medical email address.", emailEl);
+    }
+    if (password.length < 6) {
+      return showErr("Password must be at least 6 characters long.", passwordEl);
+    }
+    if (password !== confirmPassword) {
+      return showErr("Passwords do not match. Please re-enter carefully.", confirmEl);
+    }
+
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = "Creating Account...";
+    }
+
+    try {
+      const res = await ApiService.signup({
+        full_name,
+        username,
+        email,
+        password,
+        specialty: specialty || null
+      });
+      ApiService.setSession(res.access_token, res.doctor);
+      this.currentDoctor = res.doctor;
+      document.getElementById("doctor-signup-form")?.reset();
+
+      this.enterDashboard(res.doctor, { tab: "doctor", updateHistory: true });
+      UI.toast("Account Created", `Welcome to Cava+, ${res.doctor.full_name}`, "success");
+    } catch (err) {
+      showErr(err.message || "Could not create account. Please verify your details.");
+    } finally {
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.innerHTML = "Create Doctor Account &rarr;";
+      }
+    }
+  },
+
+  enterDashboard(doctor, options = {}) {
+    this.currentDoctor = doctor;
+
+    const userPill = document.getElementById("doctor-user-pill");
+    const userName = document.getElementById("doctor-user-name");
+    if (userPill && userName && doctor) {
+      userName.textContent = doctor.full_name || doctor.username || "Physician";
+      userPill.classList.remove("hidden");
+    }
+
+    this.navigateTo("dashboard", {
+      updateHistory: options.updateHistory !== false,
+      replace: options.replace
+    });
+
+    UI.checkBackendStatus();
+    if (!this.healthCheckIntervalId) {
+      this.healthCheckIntervalId = setInterval(() => UI.checkBackendStatus(), 15000);
+    }
+
+    if (!this.dashboardBootstrapped) {
+      this.dashboardBootstrapped = true;
+      this.refreshAuditTrail(false);
+      this.refreshSavedPatients(false);
+    }
+
+    const targetTab = options.tab && ["doctor", "model", "audit"].includes(options.tab) ? options.tab : "doctor";
+    this.switchTab(targetTab);
+
+    if (options.patientId) {
+      this.switchTab("doctor");
+      this.loadPatient(options.patientId);
+    }
+  },
+
+  async handleLogout() {
+    await ApiService.logout();
+    this.currentDoctor = null;
+    this.dashboardBootstrapped = false;
+    this.activePatientData = null;
+    this.activePatientVisits = [];
+    this.auditRecords = [];
+
+    const userPill = document.getElementById("doctor-user-pill");
+    if (userPill) userPill.classList.add("hidden");
+    const contentEl = document.getElementById("patient-content");
+    if (contentEl) contentEl.classList.add("hidden");
+
+    this.setAuthMode("login");
+    this.showAuthNotice("");
+    this.navigateTo("landing", { updateHistory: true });
+    UI.toast("Signed Out", "You have been securely logged out of Cava+.", "info");
+  },
+
+  onSessionExpired() {
+    this.currentDoctor = null;
+    this.dashboardBootstrapped = false;
+    this.setAuthMode("login");
+    this.showAuthNotice("Your session has expired. Please sign in again.");
+    this.navigateTo("login", { updateHistory: true });
+  },
+
   /* --------------------------------------------------------------------------
-     A. HORIZONTAL TAB SWITCHING (Smooth & No Page Reloads)
+     A. HORIZONTAL THREE-TAB SWITCHING (Smooth & No Page Reloads)
      -------------------------------------------------------------------------- */
   switchTab(tabId) {
-    if (!["overview", "doctor", "model", "audit"].includes(tabId)) return;
+    if (!["doctor", "model", "audit"].includes(tabId)) return;
+    if (!this.currentDoctor) {
+      this.pendingTab = tabId;
+      this.showAuthNotice("Please sign in as a doctor to access the dashboard.");
+      this.navigateTo("login", { updateHistory: true });
+      return;
+    }
+
     this.currentTab = tabId;
 
     // Update Nav Buttons
@@ -423,7 +876,6 @@ const CavaApp = {
 
     // Update Tab Views
     const tabViews = {
-      overview: document.getElementById("tab-overview"),
       doctor: document.getElementById("tab-doctor"),
       model: document.getElementById("tab-model"),
       audit: document.getElementById("tab-audit")
@@ -444,12 +896,30 @@ const CavaApp = {
 
     // Specific on-switch triggers
     if (tabId === "audit") {
-      this.refreshAuditTrail();
+      this.refreshAuditTrail(false);
     } else if (tabId === "doctor") {
       this.refreshSavedPatients(false);
     }
 
     window.scrollTo({ top: 0, behavior: "smooth" });
+  },
+
+  toggle50Fields(forceOpen = null) {
+    const bodyEl = document.getElementById("clinical-fields-accordion-body");
+    const toggleBtn = document.getElementById("btn-toggle-50-fields");
+    const labelEl = document.getElementById("toggle-50-fields-label");
+    if (!bodyEl || !toggleBtn) return;
+
+    const currentlyHidden = bodyEl.classList.contains("hidden");
+    const shouldOpen = forceOpen !== null ? Boolean(forceOpen) : currentlyHidden;
+
+    bodyEl.classList.toggle("hidden", !shouldOpen);
+    toggleBtn.setAttribute("aria-expanded", shouldOpen ? "true" : "false");
+    if (labelEl) {
+      labelEl.textContent = shouldOpen
+        ? "Hide Complete Clinical Dataset"
+        : "View Complete Clinical Dataset";
+    }
   },
 
   /* --------------------------------------------------------------------------
@@ -576,8 +1046,9 @@ const CavaApp = {
       // 4. Render Patient Demographic & Admission Cards
       this.renderPatientDossier(predResponse);
 
-      // 5. Render 50 Clinical Dataset Fields
+      // 5. Render 50 Clinical Dataset Fields (collapsed by default)
       this.render50Fields(predResponse);
+      this.toggle50Fields(false);
 
       if (loadingEl) loadingEl.classList.add("hidden");
       if (contentEl) {
@@ -663,6 +1134,7 @@ const CavaApp = {
       await this.loadAndRenderVisitHistory(patient.patient_id, patient.source, selectedEncId);
       this.renderPatientDossier(viewData);
       this.render50Fields(viewData);
+      this.toggle50Fields(false);
 
       if (loadingEl) loadingEl.classList.add("hidden");
       if (contentEl) {
@@ -1257,6 +1729,36 @@ const CavaApp = {
     const risk = predData.readmission_prediction.risk;
     const isHigh = risk.toLowerCase() === "high";
     const info = predData.patient_information;
+    const explanation = predData.risk_explanation || {};
+    const topFactorCol = explanation.top_factor_column || "-";
+    const factors = Array.isArray(explanation.factors) ? explanation.factors : [];
+
+    const explanationHtml = isHigh && factors.length > 0
+      ? `
+        <div class="risk-explanation-box" id="high-risk-explanation-box">
+          <div class="risk-explanation-header">
+            <h4 class="risk-explanation-title">Why is this patient at high risk?</h4>
+            <span class="badge badge-high-subtle">Top ${factors.length} Patient-Specific Factor${factors.length > 1 ? "s" : ""}</span>
+          </div>
+          <ol class="risk-explanation-list">
+            ${factors.map(f => {
+              const dirClass = f.direction === "decreases" ? "decreases" : "increases";
+              const dirLabel = f.direction_text || (f.direction === "decreases" ? "Decreased risk contribution" : "Increased risk contribution");
+              return `
+                <li class="risk-explanation-item">
+                  <span class="risk-factor-desc">${UI.escapeHtml(f.label)}</span>
+                  &mdash;
+                  <span class="risk-factor-dir ${dirClass}">${UI.escapeHtml(dirLabel)}.</span>
+                </li>
+              `;
+            }).join("")}
+          </ol>
+          <p class="risk-explanation-note">
+            These factors indicate model-based associations and do not establish medical causation.
+          </p>
+        </div>
+      `
+      : "";
 
     container.innerHTML = `
       <div class="card mb-6 prediction-result-card ${isHigh ? 'risk-card-high' : 'risk-card-low'}">
@@ -1299,11 +1801,12 @@ const CavaApp = {
                 </span>
               </div>
               <div class="risk-stat-row">
-                <span class="risk-stat-label">Length of Inpatient Stay:</span>
-                <span class="risk-stat-value">${info.time_in_hospital} Day(s)</span>
+                <span class="risk-stat-label">Primary Contributing Factor:</span>
+                <span class="risk-stat-value"><code class="top-factor-col">${UI.escapeHtml(topFactorCol)}</code></span>
               </div>
             </div>
           </div>
+          ${explanationHtml}
           <div class="alert ${isHigh ? 'alert-danger' : 'alert-success'} mt-4">
             <div class="flex items-start gap-2">
               <span class="alert-icon-inline mt-0.5">

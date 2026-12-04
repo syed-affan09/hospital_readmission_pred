@@ -5,12 +5,228 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Cava+ — Hospital Readmission Risk AI</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32' fill='none'><rect width='32' height='32' rx='8' fill='%230a192f'/><rect x='0.75' y='0.75' width='30.5' height='30.5' rx='7.25' stroke='%231e3a5f' stroke-width='1.2' fill='none'/><path d='M 19.6 10.4 A 7.6 7.6 0 1 0 19.6 21.6' stroke='%232dd4bf' stroke-width='2.8' stroke-linecap='round' fill='none'/><path d='M 19.5 16 h 5.8 M 22.4 13.1 v 5.8' stroke='%23ffffff' stroke-width='2.4' stroke-linecap='round'/></svg>">
-  <link rel="stylesheet" href="style.css?v=20261204">
+  <link rel="stylesheet" href="style.css?v=20261205">
 </head>
 <body>
 
   <!-- ========================================================================
-       CLEAN APPLICATION HEADER (Logo, Brand & Live Status)
+       VIEW 1: LANDING PAGE (First Reference Image Background)
+       ======================================================================== -->
+  <section id="landing-view" class="landing-view">
+    <div class="landing-overlay"></div>
+
+    <header class="landing-topbar">
+      <div class="container landing-topbar-inner">
+        <div class="landing-brand">
+          <div class="brand-logo-icon">
+            <svg viewBox="0 0 40 40" width="38" height="38" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <rect width="40" height="40" rx="10" fill="#091a32"/>
+              <rect x="0.75" y="0.75" width="38.5" height="38.5" rx="9.25" stroke="#22d3ee" stroke-opacity="0.45" stroke-width="1.5" fill="none"/>
+              <path d="M 24.5 13 A 9.5 9.5 0 1 0 24.5 27" stroke="#2dd4bf" stroke-width="3.5" stroke-linecap="round" fill="none"/>
+              <path d="M 24.5 20 H 31.5 M 28 16.5 V 23.5" stroke="#ffffff" stroke-width="2.8" stroke-linecap="round"/>
+            </svg>
+          </div>
+          <div class="landing-brand-text">
+            <span class="landing-brand-name">Cava<span class="text-cyan">+</span></span>
+            <span class="landing-brand-sub">Clinical Readmission AI</span>
+          </div>
+        </div>
+
+        <button type="button" class="landing-top-login-btn" onclick="CavaApp.navigateTo('login')">
+          Doctor Portal Sign In &rarr;
+        </button>
+      </div>
+    </header>
+
+    <div class="landing-center-mobile-brand">
+      <h1 class="landing-mobile-title">Cava<span>+</span></h1>
+      <p class="landing-mobile-sub">Predict &bull; Prevent &bull; Care Better</p>
+    </div>
+
+    <div class="landing-bottom-cta">
+      <div class="landing-cta-glass">
+        <p class="landing-tagline">
+          Intelligent 30-day hospital readmission risk prediction &amp; explainable clinical decision support for physicians.
+        </p>
+        <button type="button" id="landing-login-cta" class="btn-landing-cta" onclick="CavaApp.navigateTo('login')">
+          <span>Login / Sign Up</span>
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="5" y1="12" x2="19" y2="12"/>
+            <polyline points="12 5 19 12 12 19"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========================================================================
+       VIEW 2: DOCTOR LOGIN & SIGN UP PAGE (Second Reference Image Background)
+       ======================================================================== -->
+  <section id="login-view" class="login-view hidden">
+    <div class="login-overlay"></div>
+
+    <div class="login-topbar">
+      <div class="container flex items-center justify-between">
+        <button type="button" class="login-back-btn" onclick="CavaApp.navigateTo('landing')">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="19" y1="12" x2="5" y2="12"/>
+            <polyline points="12 19 5 12 12 5"/>
+          </svg>
+          <span>Back to Home</span>
+        </button>
+
+        <div class="login-top-badge">
+          <span class="status-dot online"></span>
+          <span>Encrypted Clinical Access</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="login-card-container">
+      <div class="login-card">
+        <div class="login-card-header">
+          <div class="brand-logo-icon">
+            <svg viewBox="0 0 40 40" width="42" height="42" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <defs>
+                <linearGradient id="cava-login-bg" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stop-color="#0a192f"/>
+                  <stop offset="100%" stop-color="#112948"/>
+                </linearGradient>
+                <linearGradient id="cava-login-teal" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stop-color="#2dd4bf"/>
+                  <stop offset="100%" stop-color="#0d9488"/>
+                </linearGradient>
+              </defs>
+              <rect width="40" height="40" rx="10" fill="url(#cava-login-bg)"/>
+              <rect x="0.75" y="0.75" width="38.5" height="38.5" rx="9.25" stroke="#1e3a5f" stroke-width="1.5" fill="none"/>
+              <path d="M 24.5 13 A 9.5 9.5 0 1 0 24.5 27" stroke="url(#cava-login-teal)" stroke-width="3.5" stroke-linecap="round" fill="none"/>
+              <path d="M 24.5 20 H 31.5 M 28 16.5 V 23.5" stroke="#ffffff" stroke-width="2.8" stroke-linecap="round"/>
+            </svg>
+          </div>
+          <div>
+            <h2 class="login-brand-heading">Cava<span class="text-teal">+</span> Physician Portal</h2>
+            <p class="login-brand-sub" id="auth-subtitle">Sign in to evaluate patient readmission risk</p>
+          </div>
+        </div>
+
+        <!-- Mode Switcher Tabs -->
+        <div class="auth-mode-tabs" role="tablist">
+          <button type="button" id="auth-tab-login" class="auth-mode-tab active" onclick="CavaApp.setAuthMode('login')">Doctor Login</button>
+          <button type="button" id="auth-tab-signup" class="auth-mode-tab" onclick="CavaApp.setAuthMode('signup')">Sign Up</button>
+        </div>
+
+        <!-- Notice Banner (e.g. redirected from protected route) -->
+        <div id="auth-notice-box" class="alert alert-info hidden mb-4 text-xs"></div>
+
+        <!-- LOGIN FORM -->
+        <form id="doctor-login-form" class="auth-form" onsubmit="CavaApp.handleDoctorLogin(event)" novalidate>
+          <div id="login-error" class="alert alert-danger hidden mb-4 text-xs"></div>
+
+          <div class="form-group mb-3">
+            <label class="form-label" for="login-identifier">Email or Username <span class="text-danger">*</span></label>
+            <input type="text" id="login-identifier" class="form-control auth-input" placeholder="doctor@hospital.org or username" autocomplete="username" required>
+          </div>
+
+          <div class="form-group mb-4">
+            <label class="form-label" for="login-password">Password <span class="text-danger">*</span></label>
+            <div class="password-input-wrap">
+              <input type="password" id="login-password" class="form-control auth-input password-input" placeholder="Enter your password" autocomplete="current-password" required>
+              <button type="button" class="password-toggle-btn" onclick="CavaApp.togglePasswordVisibility('login-password', this)" aria-label="Show password">
+                <svg class="eye-open" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>
+                </svg>
+                <svg class="eye-closed hidden" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/>
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <button type="submit" id="btn-login-submit" class="btn btn-teal auth-submit-btn">
+            Sign In to Doctor Dashboard &rarr;
+          </button>
+
+          <div class="auth-switch-footer">
+            <span>New physician on Cava+?</span>
+            <button type="button" class="auth-link-btn" onclick="CavaApp.setAuthMode('signup')">Create Doctor Account</button>
+          </div>
+        </form>
+
+        <!-- SIGN UP FORM -->
+        <form id="doctor-signup-form" class="auth-form hidden" onsubmit="CavaApp.handleDoctorSignup(event)" novalidate>
+          <div id="signup-error" class="alert alert-danger hidden mb-4 text-xs"></div>
+
+          <div class="form-group mb-3">
+            <label class="form-label" for="signup-fullname">Full Name <span class="text-danger">*</span></label>
+            <input type="text" id="signup-fullname" class="form-control auth-input" placeholder="e.g. Dr. Sarah Jenkins" autocomplete="name" required>
+          </div>
+
+          <div class="auth-two-col mb-3">
+            <div class="form-group">
+              <label class="form-label" for="signup-username">Username <span class="text-danger">*</span></label>
+              <input type="text" id="signup-username" class="form-control auth-input" placeholder="dr_jenkins" autocomplete="username" required>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="signup-specialty">Specialty <span class="text-xs text-muted font-normal">(Optional)</span></label>
+              <input type="text" id="signup-specialty" class="form-control auth-input" placeholder="Internal Medicine">
+            </div>
+          </div>
+
+          <div class="form-group mb-3">
+            <label class="form-label" for="signup-email">Medical Email <span class="text-danger">*</span></label>
+            <input type="email" id="signup-email" class="form-control auth-input" placeholder="sarah.jenkins@hospital.org" autocomplete="email" required>
+          </div>
+
+          <div class="form-group mb-3">
+            <label class="form-label" for="signup-password">Password <span class="text-xs text-muted font-normal">(Min. 6 characters)</span> <span class="text-danger">*</span></label>
+            <div class="password-input-wrap">
+              <input type="password" id="signup-password" class="form-control auth-input password-input" placeholder="Create a secure password" autocomplete="new-password" required minlength="6">
+              <button type="button" class="password-toggle-btn" onclick="CavaApp.togglePasswordVisibility('signup-password', this)" aria-label="Show password">
+                <svg class="eye-open" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>
+                </svg>
+                <svg class="eye-closed hidden" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/>
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <div class="form-group mb-4">
+            <label class="form-label" for="signup-confirm-password">Confirm Password <span class="text-danger">*</span></label>
+            <div class="password-input-wrap">
+              <input type="password" id="signup-confirm-password" class="form-control auth-input password-input" placeholder="Re-enter password" autocomplete="new-password" required minlength="6">
+              <button type="button" class="password-toggle-btn" onclick="CavaApp.togglePasswordVisibility('signup-confirm-password', this)" aria-label="Show password">
+                <svg class="eye-open" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>
+                </svg>
+                <svg class="eye-closed hidden" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/>
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <button type="submit" id="btn-signup-submit" class="btn btn-teal auth-submit-btn">
+            Create Doctor Account &rarr;
+          </button>
+
+          <div class="auth-switch-footer">
+            <span>Already registered?</span>
+            <button type="button" class="auth-link-btn" onclick="CavaApp.setAuthMode('login')">Sign In Instead</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========================================================================
+       VIEW 3: PROTECTED CLINICAL DASHBOARD (Three-Tab Workspace)
+       ======================================================================== -->
+  <div id="dashboard-view" class="dashboard-view hidden">
+
+  <!-- ========================================================================
+       CLEAN APPLICATION HEADER (Soft Light Theme, Logo, Doctor & Live Status)
        ======================================================================== -->
   <header class="app-header">
     <div class="container header-inner">
@@ -41,32 +257,39 @@
         </div>
       </div>
 
-      <!-- Strict Backend Connection Status Indicator -->
-      <div id="api-status-pill" class="api-status-pill">
-        <span id="api-status-dot" class="status-dot checking"></span>
-        <span id="api-status-text">Backend: Checking...</span>
+      <div class="header-right-actions">
+        <div id="doctor-user-pill" class="doctor-user-pill hidden">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
+            <circle cx="12" cy="7" r="4"/>
+          </svg>
+          <span id="doctor-user-name">Physician</span>
+        </div>
+
+        <!-- Strict Backend Connection Status Indicator -->
+        <div id="api-status-pill" class="api-status-pill">
+          <span id="api-status-dot" class="status-dot checking"></span>
+          <span id="api-status-text">Backend: Checking...</span>
+        </div>
+
+        <button type="button" id="btn-logout" class="btn-header-logout" onclick="CavaApp.handleLogout()" title="Sign out of Cava+">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
+            <polyline points="16 17 21 12 16 7"/>
+            <line x1="21" y1="12" x2="9" y2="12"/>
+          </svg>
+          <span>Logout</span>
+        </button>
       </div>
     </div>
   </header>
 
   <!-- ========================================================================
-       HORIZONTAL FOUR-TAB NAVIGATION BAR (Clean, Modern, Light Theme)
+       HORIZONTAL THREE-TAB NAVIGATION BAR (Doctor Portal, AI Model, Audit Trail)
        ======================================================================== -->
   <nav class="portal-nav-bar">
     <div class="container nav-tabs-container">
-      <button class="nav-tab-btn active" data-tab="overview" onclick="CavaApp.switchTab('overview')">
-        <span class="nav-tab-icon">
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
-            <polyline points="14 2 14 8 20 8"/>
-            <line x1="16" y1="13" x2="8" y2="13"/>
-            <line x1="16" y1="17" x2="8" y2="17"/>
-          </svg>
-        </span>
-        <span class="nav-tab-label">Problem Statement &amp; Overview</span>
-      </button>
-
-      <button class="nav-tab-btn" data-tab="doctor" onclick="CavaApp.switchTab('doctor')">
+      <button class="nav-tab-btn active" data-tab="doctor" onclick="CavaApp.switchTab('doctor')">
         <span class="nav-tab-icon">
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M4.8 2.3A.3.3 0 1 0 5 2H4a2 2 0 0 0-2 2v5a6 6 0 0 0 6 6v0a6 6 0 0 0 6-6V4a2 2 0 0 0-2-2h-1a.2.2 0 1 0 .3.3"/>
@@ -114,251 +337,9 @@
     <div class="container">
 
       <!-- ====================================================================
-           TAB 1: PROBLEM STATEMENT & OVERVIEW (Streamlined & Clean)
+           TAB 1: DOCTOR PORTAL
            ==================================================================== -->
-      <section id="tab-overview" class="tab-view active">
-        <!-- Overview Hero Card -->
-        <div class="portal-hero-banner">
-          <div class="hero-top-eyebrow flex items-center justify-between">
-            <span class="eyebrow-text">CLINICAL DECISION SUPPORT &bull; 30-DAY READMISSION RISK</span>
-            <span class="hero-source-badge">130 US Hospitals &bull; 101,766 Inpatient Records (1999–2008)</span>
-          </div>
-
-          <h1 class="hero-title">Hospital Readmission Risk Stratification System</h1>
-          <p class="hero-description">
-            Cava+ applies machine learning to historical diabetic inpatient hospital records to evaluate the probability of unscheduled readmission within 30 days of discharge. Attending physicians search by Patient ID to access encounter telemetry, evaluate calibrated model predictions, and guide targeted post-discharge care.
-          </p>
-
-          <!-- 4 Core Scope Cards -->
-          <div class="scope-cards-grid">
-            <div class="scope-card">
-              <div class="scope-card-icon text-navy">
-                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/>
-                </svg>
-              </div>
-              <span class="scope-card-label">Dataset Scope</span>
-              <strong class="scope-card-value">101,766 Inpatient Records</strong>
-              <span class="scope-card-sub">diabetic_data.csv (50 Attributes)</span>
-            </div>
-
-            <div class="scope-card">
-              <div class="scope-card-icon text-teal">
-                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <rect x="2" y="3" width="20" height="14" rx="2" ry="2"/>
-                  <line x1="8" y1="21" x2="16" y2="21"/>
-                  <line x1="12" y1="17" x2="12" y2="21"/>
-                </svg>
-              </div>
-              <span class="scope-card-label">Production Model</span>
-              <strong class="scope-card-value text-teal">Random Forest Ensemble</strong>
-              <span class="scope-card-sub">100 Trees &bull; hospital_readmission_model.pkl</span>
-            </div>
-
-            <div class="scope-card">
-              <div class="scope-card-icon text-primary">
-                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <circle cx="12" cy="12" r="10"/>
-                  <polyline points="12 6 12 12 16 14"/>
-                </svg>
-              </div>
-              <span class="scope-card-label">Decision Threshold</span>
-              <strong class="scope-card-value text-primary">0.46 (79.03% Sensitivity)</strong>
-              <span class="scope-card-sub">F2-Optimized (Recall Priority)</span>
-            </div>
-
-            <div class="scope-card">
-              <div class="scope-card-icon text-navy">
-                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <ellipse cx="12" cy="5" rx="9" ry="3"/>
-                  <path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/>
-                  <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/>
-                </svg>
-              </div>
-              <span class="scope-card-label">Audit Engine</span>
-              <strong class="scope-card-value">SQLite 3 Relational Storage</strong>
-              <span class="scope-card-sub">hospital_readmission.db (IST Timestamps)</span>
-            </div>
-          </div>
-        </div>
-
-        <!-- Problem Challenge & Proposed Solution (2 Clear Focused Cards) -->
-        <div class="section-grid-2 mb-8">
-          <div class="info-card">
-            <div class="info-card-header">
-              <div class="info-card-icon-box bg-danger-light text-danger">
-                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
-                  <line x1="12" y1="9" x2="12" y2="13"/>
-                  <line x1="12" y1="17" x2="12.01" y2="17"/>
-                </svg>
-              </div>
-              <h3 class="info-card-title">The Clinical Challenge</h3>
-            </div>
-            <p>
-              Inpatient discharge does not always signify stable clinical recovery. Unscheduled readmissions within 30 days present significant clinical and operational burdens:
-            </p>
-            <ul class="bullet-list mt-3">
-              <li><strong>Healthcare Penalties:</strong> Substantial hospital penalties under readmission reduction initiatives.</li>
-              <li><strong>Capacity Strain:</strong> Acute bed occupancy pressure and heightened clinical workload.</li>
-              <li><strong>Patient Vulnerability:</strong> Physical and psychological setbacks from avoidable reinstitutionalization.</li>
-              <li><strong>Detection Gaps:</strong> Difficulty in identifying multi-morbid diabetic patients without automated telemetry.</li>
-            </ul>
-          </div>
-
-          <div class="info-card">
-            <div class="info-card-header">
-              <div class="info-card-icon-box bg-teal-light text-teal">
-                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/>
-                  <polyline points="22 4 12 14.01 9 11.01"/>
-                </svg>
-              </div>
-              <h3 class="info-card-title">The Cava+ Solution</h3>
-            </div>
-            <p>
-              Cava+ bridges electronic health telemetry with an automated machine learning inference pipeline:
-            </p>
-            <ul class="bullet-list mt-3">
-              <li><strong>Instant Lookup:</strong> Doctors query by Patient ID; all clinical encounter telemetry loads instantly.</li>
-              <li><strong>44-Feature Pipeline:</strong> Automatic median imputation, categorical encoding, and feature scaling.</li>
-              <li><strong>High Sensitivity:</strong> Tuned 0.46 decision threshold achieves 79.03% recall to catch high-risk cases.</li>
-              <li><strong>Actionable Guidance:</strong> Provides concrete recommendations including 7-day follow-up and medication checks.</li>
-            </ul>
-          </div>
-        </div>
-
-        <!-- 4-Step Decision Support Pipeline Flowchart -->
-        <div class="content-block mb-8">
-          <div class="block-header">
-            <div>
-              <h2 class="block-title">4-Step Decision Support Pipeline</h2>
-              <p class="block-subtitle">How inpatient electronic health telemetry is converted into actionable physician guidance.</p>
-            </div>
-            <span class="badge badge-teal">End-to-End Workflow</span>
-          </div>
-
-          <div class="workflow-steps-grid">
-            <div class="workflow-step-card">
-              <div class="workflow-step-top">
-                <span class="workflow-step-number">01</span>
-                <span class="workflow-step-tag">Lookup</span>
-              </div>
-              <h4>Patient ID Query</h4>
-              <p>Clinician enters Patient ID. System queries <code>diabetic_data.csv</code> and retrieves the matching inpatient record.</p>
-            </div>
-
-            <div class="workflow-step-card">
-              <div class="workflow-step-top">
-                <span class="workflow-step-number">02</span>
-                <span class="workflow-step-tag">Pipeline</span>
-              </div>
-              <h4>Feature Vectorization</h4>
-              <p>Pipeline isolates 44 model features, replaces '?' with NaN, imputes missing values, and one-hot encodes categorical dimensions.</p>
-            </div>
-
-            <div class="workflow-step-card">
-              <div class="workflow-step-top">
-                <span class="workflow-step-number">03</span>
-                <span class="workflow-step-tag">Inference</span>
-              </div>
-              <h4>Ensemble Evaluation</h4>
-              <p>Trained Random Forest ensemble evaluates tree voting to calculate class-1 readmission probability via <code>predict_proba()</code>.</p>
-            </div>
-
-            <div class="workflow-step-card">
-              <div class="workflow-step-top">
-                <span class="workflow-step-number">04</span>
-                <span class="workflow-step-tag">Action</span>
-              </div>
-              <h4>Threshold &amp; Advisory</h4>
-              <p>Probability is compared against 0.46 threshold; outputs High/Low risk, clinical recommendations, and logs to SQLite.</p>
-            </div>
-          </div>
-        </div>
-
-        <!-- Dataset Overview & Target Distribution -->
-        <div class="content-block">
-          <div class="block-header">
-            <div>
-              <h2 class="block-title">Dataset Overview &amp; Preparation</h2>
-              <p class="block-subtitle">Verified statistics and attribute composition of <code>diabetic_data.csv</code>.</p>
-            </div>
-            <span class="badge badge-neutral">101,766 Inpatient Encounters</span>
-          </div>
-
-          <div class="dataset-stats-grid mb-6">
-            <div class="stat-box">
-              <span class="stat-number">101,766</span>
-              <span class="stat-desc">Total Hospital Encounters</span>
-            </div>
-            <div class="stat-box">
-              <span class="stat-number">50</span>
-              <span class="stat-desc">Original Dataset Attributes</span>
-            </div>
-            <div class="stat-box">
-              <span class="stat-number text-teal">44</span>
-              <span class="stat-desc">Clinical Features Used by Model</span>
-            </div>
-            <div class="stat-box">
-              <span class="stat-number">6</span>
-              <span class="stat-desc">Excluded Features (Leakage/Zero Var)</span>
-            </div>
-          </div>
-
-          <div class="table-responsive">
-            <table class="table">
-              <thead>
-                <tr>
-                  <th>Target Class (readmitted)</th>
-                  <th>Clinical Definition</th>
-                  <th>Encounter Count</th>
-                  <th>Dataset Proportion</th>
-                  <th>Binary Model Mapping</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr class="table-row-highlight">
-                  <td><strong>&lt;30</strong></td>
-                  <td>Readmitted to hospital in less than 30 days of discharge</td>
-                  <td><strong>11,357</strong></td>
-                  <td>11.16%</td>
-                  <td><span class="badge badge-high-subtle">Class 1 (Positive / Target)</span></td>
-                </tr>
-                <tr>
-                  <td><strong>&gt;30</strong></td>
-                  <td>Readmitted to hospital after 30 days of discharge</td>
-                  <td>35,545</td>
-                  <td>34.93%</td>
-                  <td><span class="badge badge-low-subtle">Class 0 (Negative)</span></td>
-                </tr>
-                <tr>
-                  <td><strong>NO</strong></td>
-                  <td>No readmission recorded</td>
-                  <td>54,864</td>
-                  <td>53.91%</td>
-                  <td><span class="badge badge-low-subtle">Class 0 (Negative)</span></td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-
-          <div class="dataset-notes-box mt-4">
-            <strong>Data Preparation &amp; Feature Distinctions:</strong>
-            <ul class="bullet-list mt-2 text-sm">
-              <li><strong>Original Columns (50):</strong> Hospital encounter records including demographics, encounter IDs, admission sources, discharge dispositions, ICD-9 codes, glucose/HbA1c tests, and 23 diabetic medication statuses.</li>
-              <li><strong>Features Used by Model (44):</strong> All clinical and encounter variables. Categorical variables are one-hot encoded; numerical features are median-imputed and scaled.</li>
-              <li><strong>Excluded Features (6):</strong> <code>patient_nbr</code> and <code>encounter_id</code> (patient/visit identifiers to prevent leakage); <code>examide</code>, <code>citoglipton</code>, and <code>glimepiride-pioglitazone</code> (zero variance / constant values in dataset); and <code>readmitted</code> (ground truth target).</li>
-            </ul>
-          </div>
-        </div>
-      </section>
-
-
-      <!-- ====================================================================
-           TAB 2: DOCTOR PORTAL
-           ==================================================================== -->
-      <section id="tab-doctor" class="tab-view hidden">
+      <section id="tab-doctor" class="tab-view active">
         <!-- Section Title & Subheader -->
         <div class="view-header-strip mb-6">
           <div>
@@ -633,18 +614,33 @@
             </div>
           </div>
 
-          <!-- 50 Clinical Dataset Fields Section -->
-          <div class="card mb-6">
-            <div class="card-header">
+          <!-- 50 Clinical Dataset Fields Section (Collapsible Accordion, Hidden by Default) -->
+          <div class="card mb-6 clinical-accordion-card" id="clinical-fields-accordion">
+            <div class="card-header accordion-header-bar">
               <div>
                 <h3 class="card-title">Comprehensive 50-Field Clinical Dataset Dossier</h3>
                 <p class="text-xs text-muted mt-1">
-                  Examines all available clinical fields from <code>diabetic_data.csv</code> for Patient ID #<span id="fields-patient-id">-</span>.
+                  Examines all available clinical fields for Patient ID #<span id="fields-patient-id">-</span> on demand.
                 </p>
               </div>
-              <span id="fields-count-badge" class="badge badge-teal">50 Fields</span>
+              <div class="flex items-center gap-2 flex-wrap">
+                <span id="fields-count-badge" class="badge badge-teal">50 Fields</span>
+                <button
+                  type="button"
+                  id="btn-toggle-50-fields"
+                  class="btn btn-secondary btn-sm accordion-toggle-btn"
+                  aria-expanded="false"
+                  aria-controls="clinical-fields-accordion-body"
+                  onclick="CavaApp.toggle50Fields()"
+                >
+                  <span id="toggle-50-fields-label">View Complete Clinical Dataset</span>
+                  <svg class="accordion-chevron" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="6 9 12 15 18 9"/>
+                  </svg>
+                </button>
+              </div>
             </div>
-            <div class="card-body">
+            <div id="clinical-fields-accordion-body" class="card-body hidden">
               <div class="fields-filter-bar">
                 <div class="tabs-nav mb-0">
                   <button class="tab-btn fields-tab-btn active" data-category="all">All (50)</button>
@@ -2099,6 +2095,8 @@
     </div>
   </footer>
 
-  <script src="app.js?v=20261204"></script>
+  </div><!-- /#dashboard-view -->
+
+  <script src="app.js?v=20261205"></script>
 </body>
 </html>

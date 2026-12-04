@@ -29,22 +29,13 @@ IST_OFFSET = timezone(timedelta(hours=5, minutes=30))
 # ==============================================================================
 
 def get_db_connection():
-    """
-    Creates a secure connection to TiDB Cloud using PyMySQL and SSL.
-    """
+    """Creates a secure connection to TiDB Cloud using PyMySQL and SSL."""
 
     required_vars = [
-        "DB_HOST",
-        "DB_USER",
-        "DB_PASSWORD",
-        "DB_NAME",
-        "DB_PORT"
+        "DB_HOST", "DB_USER", "DB_PASSWORD", "DB_NAME", "DB_PORT"
     ]
 
-    missing = [
-        key for key in required_vars
-        if not os.getenv(key)
-    ]
+    missing = [key for key in required_vars if not os.getenv(key)]
 
     if missing:
         raise RuntimeError(
@@ -77,10 +68,7 @@ def get_db_connection():
 
 
 def init_db():
-    """
-    Verifies that the four required TiDB tables exist.
-    Does not create, drop, or delete tables.
-    """
+    """Verifies that the four required TiDB tables exist and ensures doctors auth table exists."""
 
     required_tables = [
         "patients",
@@ -94,16 +82,23 @@ def init_db():
     try:
         with conn.cursor() as cursor:
             for table in required_tables:
-                cursor.execute(
-                    f"SELECT 1 FROM `{table}` LIMIT 0"
+                cursor.execute(f"SELECT 1 FROM `{table}` LIMIT 0")
+
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS doctors (
+                    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+                    full_name VARCHAR(120) NOT NULL,
+                    username VARCHAR(80) NOT NULL UNIQUE,
+                    email VARCHAR(160) NOT NULL UNIQUE,
+                    password_hash VARCHAR(255) NOT NULL,
+                    specialty VARCHAR(120) NULL,
+                    created_at DATETIME NOT NULL,
+                    last_login_at DATETIME NULL
                 )
+            """)
 
         conn.commit()
-
-        print(
-            "[Database] TiDB Cloud connected. "
-            "All required tables verified."
-        )
+        print("[Database] TiDB Cloud connected. All required tables verified.")
 
     except Exception:
         conn.rollback()
@@ -117,8 +112,13 @@ def init_db():
 # TIMESTAMP HELPERS
 # ==============================================================================
 
+def get_utc_now():
+    """Returns current UTC time as a naive datetime for database storage."""
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
 def format_utc_to_ist(utc_value) -> str:
-    """Converts a UTC timestamp into Indian Standard Time."""
+    """Converts a UTC database timestamp into Indian Standard Time."""
 
     if not utc_value:
         return ""
@@ -144,8 +144,7 @@ def format_utc_to_ist(utc_value) -> str:
                 clean_str = clean_str.split(".")[0]
 
             dt_utc = datetime.strptime(
-                clean_str,
-                "%Y-%m-%d %H:%M:%S"
+                clean_str, "%Y-%m-%d %H:%M:%S"
             ).replace(tzinfo=timezone.utc)
 
         return dt_utc.astimezone(IST_OFFSET).strftime(
@@ -187,15 +186,12 @@ def save_prediction(
     risk_status: str,
     visit_id: Optional[int] = None
 ) -> Optional[int]:
-    """
-    Saves every successful prediction.
-    Each prediction can be linked to a specific patient visit.
-    """
+    """Saves every successful prediction."""
 
     conn = get_db_connection()
 
     try:
-        now_utc = datetime.now(timezone.utc).replace(tzinfo=None)
+        now_utc = get_utc_now()
 
         with conn.cursor() as cursor:
             cursor.execute("""
@@ -264,13 +260,10 @@ def get_prediction_history(
 
         if sort_by == "oldest":
             query += " ORDER BY id ASC"
-
         elif sort_by in ["risk-desc", "highest-risk"]:
             query += " ORDER BY risk_percentage DESC, id DESC"
-
         elif sort_by in ["risk-asc", "lowest-risk"]:
             query += " ORDER BY risk_percentage ASC, id DESC"
-
         else:
             query += " ORDER BY id DESC"
 
@@ -288,8 +281,10 @@ def get_prediction_history(
             })
 
             visit_encounter_map = {}
+
             if visit_ids:
                 placeholders = ", ".join(["%s"] * len(visit_ids))
+
                 cursor.execute(
                     f"""
                         SELECT id, encounter_id
@@ -298,6 +293,7 @@ def get_prediction_history(
                     """,
                     visit_ids
                 )
+
                 for visit_row in cursor.fetchall():
                     visit_encounter_map[int(visit_row["id"])] = int(
                         visit_row["encounter_id"]
@@ -316,14 +312,11 @@ def get_prediction_history(
                 "visit_id": vid,
                 "encounter_id": (
                     visit_encounter_map.get(int(vid))
-                    if vid is not None
-                    else None
+                    if vid is not None else None
                 ),
                 "searched_at": raw_ts,
                 "searched_at_utc": raw_ts.replace(" ", "T") + "Z",
-                "searched_at_ist": format_utc_to_ist(
-                    row["searched_at"]
-                ),
+                "searched_at_ist": format_utc_to_ist(row["searched_at"]),
                 "risk_percentage": float(row["risk_percentage"]),
                 "risk_status": str(row["risk_status"])
             })
@@ -369,8 +362,7 @@ def get_audit_summary() -> Dict[str, Any]:
             "high_risk_count": int(row["high_count"] or 0),
             "low_risk_count": int(row["low_count"] or 0),
             "average_risk_percentage": round(
-                float(row["average_risk"] or 0),
-                2
+                float(row["average_risk"] or 0), 2
             )
         }
 
@@ -392,14 +384,13 @@ def save_recommendation(
     conn = get_db_connection()
 
     try:
-        now_utc = datetime.now(timezone.utc).replace(tzinfo=None)
+        now_utc = get_utc_now()
 
         primary_clean = str(primary_recommendation).strip()
 
         additional_clean = (
             additional_recommendation.strip()
-            if additional_recommendation
-            else None
+            if additional_recommendation else None
         )
 
         with conn.cursor() as cursor:
@@ -544,12 +535,7 @@ def get_next_generated_patient_id(base_start: int = 90000001) -> int:
 
 
 def get_next_encounter_id(patient_id: int) -> int:
-    """
-    Generates the next encounter ID for an existing patient.
-
-    The first visit uses patient_id * 10 + 1.
-    Later visits increment the highest encounter ID by one.
-    """
+    """Generates the next encounter ID for an existing patient."""
 
     conn = get_db_connection()
 
@@ -583,17 +569,12 @@ def save_patient(
     clinical_data: Dict[str, Any],
     patient_name: Optional[str] = None
 ) -> Dict[str, Any]:
-    """
-    Saves or updates a patient master record and creates a separate visit.
-
-    Multiple visits can belong to the same patient.
-    Each visit stores its own clinical snapshot.
-    """
+    """Saves or updates a patient master record and creates a separate visit."""
 
     conn = get_db_connection()
 
     try:
-        now_utc = datetime.now(timezone.utc).replace(tzinfo=None)
+        now_utc = get_utc_now()
 
         clean_name = (
             patient_name.strip()
@@ -681,25 +662,17 @@ def save_patient(
         conn.close()
 
 
-
 def get_patient_by_id(
     patient_id: int,
     encounter_id: Optional[int] = None
 ) -> Optional[Dict[str, Any]]:
-    """
-    Retrieves a specific encounter if encounter_id is supplied.
-    Otherwise retrieves the patient's latest saved visit.
-
-    Uses separate queries instead of a subquery inside JOIN ON,
-    ensuring compatibility with TiDB Cloud.
-    """
+    """Retrieves a specific encounter or the patient's latest saved visit."""
 
     conn = get_db_connection()
 
     try:
         with conn.cursor() as cursor:
 
-            # First, retrieve the patient master record.
             cursor.execute("""
                 SELECT
                     id,
@@ -716,7 +689,6 @@ def get_patient_by_id(
             if not patient_row:
                 return None
 
-            # Retrieve the requested visit or the latest visit.
             if encounter_id is not None:
                 cursor.execute("""
                     SELECT
@@ -729,10 +701,7 @@ def get_patient_by_id(
                       AND encounter_id = %s
                     ORDER BY id DESC
                     LIMIT 1
-                """, (
-                    int(patient_id),
-                    int(encounter_id)
-                ))
+                """, (int(patient_id), int(encounter_id)))
 
             else:
                 cursor.execute("""
@@ -752,10 +721,7 @@ def get_patient_by_id(
         if not visit_row:
             return None
 
-        clinical_data = parse_clinical_json(
-            visit_row["clinical_json"]
-        )
-
+        clinical_data = parse_clinical_json(visit_row["clinical_json"])
         created_at = visit_row["visit_created_at"]
 
         return {
@@ -772,6 +738,7 @@ def get_patient_by_id(
 
     finally:
         conn.close()
+
 
 def get_patient_visits(
     patient_id: int,
@@ -807,9 +774,7 @@ def get_patient_visits(
         results = []
 
         for row in rows:
-            clinical_data = parse_clinical_json(
-                row["clinical_json"]
-            )
+            clinical_data = parse_clinical_json(row["clinical_json"])
 
             results.append({
                 "visit_id": int(row["visit_id"]),
@@ -817,12 +782,8 @@ def get_patient_visits(
                 "encounter_id": int(row["encounter_id"]),
                 "patient_name": row["patient_name"],
                 "clinical_data": clinical_data,
-                "created_at": timestamp_to_string(
-                    row["visit_created_at"]
-                ),
-                "created_at_ist": format_utc_to_ist(
-                    row["visit_created_at"]
-                ),
+                "created_at": timestamp_to_string(row["visit_created_at"]),
+                "created_at_ist": format_utc_to_ist(row["visit_created_at"]),
                 "source": "database"
             })
 
@@ -832,23 +793,16 @@ def get_patient_visits(
         conn.close()
 
 
-
 def get_all_saved_patients(
     limit: int = 100
 ) -> List[Dict[str, Any]]:
-    """
-    Lists saved patients with their latest visit details.
-
-    Uses two queries and Python-side mapping instead of
-    a correlated subquery inside JOIN ON.
-    """
+    """Lists saved patients with their latest visit details."""
 
     conn = get_db_connection()
 
     try:
         with conn.cursor() as cursor:
 
-            # Step 1: Retrieve patient master records.
             cursor.execute("""
                 SELECT
                     id,
@@ -858,24 +812,19 @@ def get_all_saved_patients(
                 FROM patients
                 ORDER BY id DESC
                 LIMIT %s
-            """, (
-                max(1, min(int(limit), 5000)),
-            ))
+            """, (max(1, min(int(limit), 5000)),))
 
             patient_rows = cursor.fetchall()
 
             if not patient_rows:
                 return []
 
-            # Step 2: Retrieve visits belonging to these patients.
             patient_ids = [
                 int(row["patient_id"])
                 for row in patient_rows
             ]
 
-            placeholders = ", ".join(
-                ["%s"] * len(patient_ids)
-            )
+            placeholders = ", ".join(["%s"] * len(patient_ids))
 
             query = f"""
                 SELECT
@@ -892,7 +841,6 @@ def get_all_saved_patients(
             cursor.execute(query, patient_ids)
             visit_rows = cursor.fetchall()
 
-        # Step 3: Keep only the latest visit for each patient.
         latest_visits = {}
 
         for visit in visit_rows:
@@ -901,7 +849,6 @@ def get_all_saved_patients(
             if pid not in latest_visits:
                 latest_visits[pid] = visit
 
-        # Step 4: Construct the response.
         results = []
 
         for patient in patient_rows:
@@ -910,19 +857,14 @@ def get_all_saved_patients(
             visit = latest_visits.get(pid)
 
             if visit:
-                clinical_data = parse_clinical_json(
-                    visit["clinical_json"]
-                )
-
+                clinical_data = parse_clinical_json(visit["clinical_json"])
                 created_at = visit["visit_created_at"]
-
                 encounter_id = visit["encounter_id"]
                 visit_id = visit["id"]
 
             else:
                 clinical_data = {}
                 created_at = patient["patient_created_at"]
-
                 encounter_id = None
                 visit_id = None
 
@@ -935,13 +877,9 @@ def get_all_saved_patients(
                 "gender": clinical_data.get("gender"),
                 "age": clinical_data.get("age"),
                 "race": clinical_data.get("race"),
-                "time_in_hospital": clinical_data.get(
-                    "time_in_hospital"
-                ),
+                "time_in_hospital": clinical_data.get("time_in_hospital"),
                 "diag_1": clinical_data.get("diag_1"),
-                "number_inpatient": clinical_data.get(
-                    "number_inpatient"
-                ),
+                "number_inpatient": clinical_data.get("number_inpatient"),
                 "created_at": timestamp_to_string(created_at),
                 "created_at_ist": format_utc_to_ist(created_at),
                 "source": "database"
@@ -952,6 +890,157 @@ def get_all_saved_patients(
     finally:
         conn.close()
 
+
+# ==============================================================================
+# DOCTOR AUTHENTICATION
+# ==============================================================================
+
+def create_doctor(
+    full_name: str,
+    username: str,
+    email: str,
+    password_hash: str,
+    specialty: Optional[str] = None
+) -> Dict[str, Any]:
+    """Creates a new doctor account in TiDB Cloud."""
+
+    conn = get_db_connection()
+
+    try:
+        now_utc = get_utc_now()
+        clean_name = full_name.strip()
+        clean_username = username.strip().lower()
+        clean_email = email.strip().lower()
+        clean_specialty = specialty.strip() if specialty and specialty.strip() else None
+
+        with conn.cursor() as cursor:
+            cursor.execute("""
+                INSERT INTO doctors (
+                    full_name,
+                    username,
+                    email,
+                    password_hash,
+                    specialty,
+                    created_at
+                )
+                VALUES (%s, %s, %s, %s, %s, %s)
+            """, (
+                clean_name,
+                clean_username,
+                clean_email,
+                password_hash,
+                clean_specialty,
+                now_utc
+            ))
+            doctor_id = cursor.lastrowid
+
+        conn.commit()
+
+        return {
+            "id": int(doctor_id),
+            "full_name": clean_name,
+            "username": clean_username,
+            "email": clean_email,
+            "specialty": clean_specialty,
+            "created_at": timestamp_to_string(now_utc)
+        }
+
+    except Exception:
+        conn.rollback()
+        raise
+
+    finally:
+        conn.close()
+
+
+def get_doctor_by_identifier(identifier: str) -> Optional[Dict[str, Any]]:
+    """Finds a doctor account by email or username (case-insensitive)."""
+
+    clean = str(identifier).strip().lower()
+    if not clean:
+        return None
+
+    conn = get_db_connection()
+
+    try:
+        with conn.cursor() as cursor:
+            cursor.execute("""
+                SELECT
+                    id,
+                    full_name,
+                    username,
+                    email,
+                    password_hash,
+                    specialty,
+                    created_at,
+                    last_login_at
+                FROM doctors
+                WHERE LOWER(email) = %s OR LOWER(username) = %s
+                LIMIT 1
+            """, (clean, clean))
+            return cursor.fetchone()
+
+    finally:
+        conn.close()
+
+
+def get_doctor_by_id(doctor_id: int) -> Optional[Dict[str, Any]]:
+    """Retrieves public doctor profile by ID."""
+
+    conn = get_db_connection()
+
+    try:
+        with conn.cursor() as cursor:
+            cursor.execute("""
+                SELECT
+                    id,
+                    full_name,
+                    username,
+                    email,
+                    specialty,
+                    created_at,
+                    last_login_at
+                FROM doctors
+                WHERE id = %s
+                LIMIT 1
+            """, (int(doctor_id),))
+            row = cursor.fetchone()
+
+        if not row:
+            return None
+
+        return {
+            "id": int(row["id"]),
+            "full_name": row["full_name"],
+            "username": row["username"],
+            "email": row["email"],
+            "specialty": row["specialty"],
+            "created_at": timestamp_to_string(row["created_at"]),
+            "last_login_at": timestamp_to_string(row["last_login_at"])
+        }
+
+    finally:
+        conn.close()
+
+
+def update_doctor_last_login(doctor_id: int) -> None:
+    """Updates last_login_at timestamp for a doctor."""
+
+    conn = get_db_connection()
+
+    try:
+        now_utc = get_utc_now()
+        with conn.cursor() as cursor:
+            cursor.execute("""
+                UPDATE doctors
+                SET last_login_at = %s
+                WHERE id = %s
+            """, (now_utc, int(doctor_id)))
+        conn.commit()
+    except Exception:
+        conn.rollback()
+    finally:
+        conn.close()
 
 
 # ==============================================================================
