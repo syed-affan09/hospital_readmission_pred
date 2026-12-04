@@ -1,10 +1,7 @@
 
 # ==============================================================================
-# HOSPITAL READMISSION PREDICTION API
-# FastAPI Backend Application for Model Serving and Real-Time Inference
-#
-# Objective: Serve predictions for hospital readmission risk (<30 days)
-#            using the pre-trained pipeline saved in 'hospital_readmission_model.pkl'.
+# CAVA+ — HOSPITAL READMISSION PREDICTION API
+# FastAPI backend with TiDB Cloud persistence and multiple patient visits
 # ==============================================================================
 
 import os
@@ -27,24 +24,32 @@ from database.database import (
     get_prediction_history,
     get_audit_summary,
     save_recommendation,
-    get_patient_recommendations
+    get_patient_recommendations,
+    save_patient,
+    get_patient_by_id,
+    get_patient_visits,
+    get_all_saved_patients,
+    patient_exists_in_db,
+    get_next_generated_patient_id,
+    get_next_encounter_id
 )
 
 
-# ------------------------------------------------------------------------------
-# 1. APPLICATION SETUP & SWAGGER DOCUMENTATION
-# ------------------------------------------------------------------------------
+# ==============================================================================
+# 1. APPLICATION SETUP
+# ==============================================================================
 
 app = FastAPI(
-    title="Hospital Readmission Prediction API",
-    description="Predict whether a hospitalized diabetic patient will be readmitted within 30 days of discharge.",
-    version="1.0.0",
+    title="Cava+ Hospital Readmission Prediction API",
+    description=(
+        "Predict whether a hospitalized diabetic patient "
+        "will be readmitted within 30 days of discharge."
+    ),
+    version="2.0.0",
     docs_url="/docs",
     redoc_url="/redoc"
 )
 
-
-# Configure CORS for local development and production environments
 origins = [
     "http://127.0.0.1:3000",
     "http://localhost:3000",
@@ -58,14 +63,17 @@ origins = [
 app.add_middleware(
     CORSMiddleware,
     allow_origins=origins,
-    allow_origin_regex=r"^https?://(localhost|127\.0\.0\.1)(:\d+)?$",
+    allow_origin_regex=(
+        r"^https?://(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|"
+        r"10\.\d+\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)"
+        r"(:\d+)?$"
+    ),
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
 
-# Resolve all project files relative to main.py
 BASE_DIR = Path(__file__).resolve().parent
 FRONTEND_DIR = BASE_DIR / "frontend"
 
@@ -73,7 +81,7 @@ MODEL_FILE_PATH = str(BASE_DIR / "hospital_readmission_model.pkl")
 DATASET_FILE_PATH = str(BASE_DIR / "diabetic_data.csv")
 
 
-# Global variables for loaded artifacts
+# Global model variables
 model_pipeline = None
 optimal_threshold = None
 expected_features = None
@@ -81,14 +89,14 @@ target_mapping = None
 patient_dataset = None
 
 
-# ------------------------------------------------------------------------------
-# 2. LOAD TRAINED MODEL AND DATASET
-# ------------------------------------------------------------------------------
+# ==============================================================================
+# 2. LOAD MODEL AND DATASET
+# ==============================================================================
 
 def load_artifacts():
     """
-    Loads the saved model package and diabetic_data.csv into memory.
-    The model is not retrained inside main.py.
+    Loads the already-trained model and diabetic_data.csv.
+    The model is not retrained inside this application.
     """
 
     global model_pipeline
@@ -97,14 +105,11 @@ def load_artifacts():
     global target_mapping
     global patient_dataset
 
-    # Check model file
     if not os.path.exists(MODEL_FILE_PATH):
         raise FileNotFoundError(
-            f"Trained model file '{MODEL_FILE_PATH}' was not found. "
-            "Please ensure the model file exists."
+            f"Trained model file not found: {MODEL_FILE_PATH}"
         )
 
-    # Load trained model
     try:
         saved_package = joblib.load(MODEL_FILE_PATH)
 
@@ -119,30 +124,28 @@ def load_artifacts():
 
     except Exception as e:
         raise RuntimeError(
-            f"Failed to load or parse model file: {str(e)}"
+            f"Failed to load model: {str(e)}"
         )
 
-    # Check dataset file
     if not os.path.exists(DATASET_FILE_PATH):
         raise FileNotFoundError(
-            f"Dataset file '{DATASET_FILE_PATH}' was not found."
+            f"Dataset file not found: {DATASET_FILE_PATH}"
         )
 
-    # Load dataset
     try:
         patient_dataset = pd.read_csv(DATASET_FILE_PATH)
 
     except Exception as e:
         raise RuntimeError(
-            f"Failed to read dataset file: {str(e)}"
+            f"Failed to read dataset: {str(e)}"
         )
 
 
-# Load model and dataset during application startup
+# Load artifacts during startup
 try:
     load_artifacts()
 
-    print("SUCCESS: Model pipeline and patient dataset loaded.")
+    print("SUCCESS: Model pipeline and dataset loaded.")
     print(f"Optimal Decision Threshold: {optimal_threshold}")
     print(
         f"Expected Input Features ({len(expected_features)}): "
@@ -153,27 +156,24 @@ except Exception as startup_error:
     print(f"STARTUP WARNING: {startup_error}")
 
 
-# ------------------------------------------------------------------------------
-# 3. PYDANTIC REQUEST AND RESPONSE SCHEMAS
-# ------------------------------------------------------------------------------
+# ==============================================================================
+# 3. REQUEST AND RESPONSE SCHEMAS
+# ==============================================================================
 
 class PatientPredictionRequest(BaseModel):
-    """
-    Accepts Patient ID and optional encounter ID.
-    """
+    """Patient ID and optional encounter ID for prediction."""
 
     patient_id: int = Field(
         ...,
         gt=0,
-        description="Patient ID corresponding to patient_nbr in diabetic_data.csv",
+        description="Patient ID corresponding to patient_nbr",
         examples=[8222157]
     )
 
     encounter_id: Optional[int] = Field(
         None,
         gt=0,
-        description="Optional encounter ID",
-        examples=[2278392]
+        description="Optional encounter ID"
     )
 
 
@@ -190,10 +190,7 @@ class PatientInformation(BaseModel):
 class ReadmissionPrediction(BaseModel):
     """Readmission prediction details."""
 
-    risk: str = Field(
-        ...,
-        description="'High' or 'Low'"
-    )
+    risk: str = Field(..., description="'High' or 'Low'")
 
     readmission_probability: float = Field(
         ...,
@@ -212,23 +209,18 @@ class PatientRecommendationRequest(BaseModel):
     patient_id: int = Field(
         ...,
         gt=0,
-        description="Patient ID corresponding to patient_nbr",
-        examples=[86047875]
+        description="Patient ID"
     )
 
     primary_recommendation: str = Field(
         ...,
         min_length=3,
-        description="Required primary clinical recommendation",
-        examples=["Schedule physician follow-up within 7 days."]
+        description="Required primary clinical recommendation"
     )
 
     additional_recommendation: Optional[str] = Field(
         None,
-        description="Optional custom doctor instructions",
-        examples=[
-            "Patient advised to maintain strict fasting blood glucose log."
-        ]
+        description="Optional additional doctor instructions"
     )
 
 
@@ -239,42 +231,130 @@ class PatientPredictionResponse(BaseModel):
     patient_information: PatientInformation
     readmission_prediction: ReadmissionPrediction
     clinical_data: Optional[dict] = None
+    patient_source: Optional[str] = None
+    patient_name: Optional[str] = None
 
 
-# ------------------------------------------------------------------------------
+DIABETIC_MEDICATION_COLUMNS = [
+    "metformin",
+    "repaglinide",
+    "nateglinide",
+    "chlorpropamide",
+    "glimepiride",
+    "acetohexamide",
+    "glipizide",
+    "glyburide",
+    "tolbutamide",
+    "pioglitazone",
+    "rosiglitazone",
+    "acarbose",
+    "miglitol",
+    "troglitazone",
+    "tolazamide",
+    "examide",
+    "citoglipton",
+    "insulin",
+    "glyburide-metformin",
+    "glipizide-metformin",
+    "glimepiride-pioglitazone",
+    "metformin-rosiglitazone",
+    "metformin-pioglitazone"
+]
+
+
+class NewPatientRequest(BaseModel):
+    """New patient or new visit clinical information."""
+
+    patient_id: Optional[int] = Field(
+        None,
+        gt=0,
+        description="Optional patient ID"
+    )
+
+    encounter_id: Optional[int] = Field(
+        None,
+        gt=0,
+        description="Optional encounter ID"
+    )
+
+    patient_name: Optional[str] = Field(
+        None,
+        max_length=120
+    )
+
+    # Demographics
+    gender: str = Field(..., min_length=1)
+    age: str = Field(..., min_length=3)
+    race: str = Field("Caucasian")
+    weight: Optional[str] = Field("?")
+
+    # Admission and stay
+    time_in_hospital: int = Field(..., ge=1, le=14)
+    admission_type_id: str = Field("1")
+    discharge_disposition_id: str = Field("1")
+    admission_source_id: str = Field("7")
+    payer_code: Optional[str] = Field("?")
+    medical_specialty: Optional[str] = Field("InternalMedicine")
+
+    # Clinical utilization
+    num_lab_procedures: int = Field(40, ge=0, le=200)
+    num_procedures: int = Field(1, ge=0, le=20)
+    num_medications: int = Field(12, ge=0, le=100)
+    number_outpatient: int = Field(0, ge=0, le=100)
+    number_emergency: int = Field(0, ge=0, le=100)
+    number_inpatient: int = Field(0, ge=0, le=100)
+
+    # Diagnoses and labs
+    diag_1: Optional[str] = Field("250")
+    diag_2: Optional[str] = Field("?")
+    diag_3: Optional[str] = Field("?")
+    number_diagnoses: int = Field(5, ge=1, le=20)
+    max_glu_serum: Optional[str] = Field("None")
+    A1Cresult: Optional[str] = Field("None")
+
+    # Diabetic medications and treatment
+    insulin: str = Field("No")
+    metformin: str = Field("No")
+    glipizide: str = Field("No")
+    glyburide: str = Field("No")
+    glimepiride: str = Field("No")
+    pioglitazone: str = Field("No")
+    rosiglitazone: str = Field("No")
+
+    change: str = Field("No")
+    diabetesMed: str = Field("Yes")
+
+    medications: Optional[dict] = Field(
+        None,
+        description="Optional overrides for diabetic medications"
+    )
+
+
+# ==============================================================================
 # 4. FRONTEND ROUTE
-# ------------------------------------------------------------------------------
+# ==============================================================================
 
 @app.get("/", tags=["Frontend"], include_in_schema=False)
 def serve_frontend():
-    """
-    Serves frontend/index.html through the same FastAPI application.
-    """
+    """Serves frontend/index.html."""
 
     index_file = FRONTEND_DIR / "index.html"
 
     if not index_file.is_file():
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=(
-                "Frontend file not found. "
-                "Ensure frontend/index.html exists in the repository."
-            )
+            detail="Frontend file not found."
         )
 
     return FileResponse(index_file)
 
 
-# ------------------------------------------------------------------------------
+# ==============================================================================
 # 5. MODEL METADATA
-# ------------------------------------------------------------------------------
+# ==============================================================================
 
 def get_model_metadata():
     """Extracts model details from the loaded model artifact."""
-
-    global model_pipeline
-    global optimal_threshold
-    global expected_features
 
     model_name = "Trained ML Pipeline"
     classifier_name = "Unknown"
@@ -290,9 +370,7 @@ def get_model_metadata():
             classifier_name = clf.__class__.__name__
 
             if classifier_name == "RandomForestClassifier":
-                model_name = (
-                    "Random Forest Classifier (Ensemble Pipeline)"
-                )
+                model_name = "Random Forest Classifier (Ensemble Pipeline)"
 
             elif "LGBM" in classifier_name or "LightGBM" in classifier_name:
                 model_name = "LightGBM Classifier Pipeline"
@@ -306,7 +384,7 @@ def get_model_metadata():
             else:
                 model_name = f"{classifier_name} Pipeline"
 
-        elif hasattr(model_pipeline, "__class__"):
+        else:
             classifier_name = model_pipeline.__class__.__name__
             model_name = f"{classifier_name} Pipeline"
 
@@ -323,15 +401,24 @@ def get_model_metadata():
     }
 
 
-# ------------------------------------------------------------------------------
-# 6. HEALTH CHECK ENDPOINT
-# ------------------------------------------------------------------------------
+# ==============================================================================
+# 6. HEALTH CHECK — BACKEND, MODEL AND TiDB
+# ==============================================================================
 
 @app.get("/health", tags=["General"])
 def health_check():
-    """Checks backend and model status."""
+    """Checks backend, model, dataset and TiDB Cloud status."""
 
     meta = get_model_metadata()
+    database_status = "offline"
+
+    try:
+        conn = get_db_connection()
+        conn.close()
+        database_status = "online"
+
+    except Exception as e:
+        print(f"[Database Health Error] {e}")
 
     return {
         "status": "running",
@@ -341,25 +428,26 @@ def health_check():
         "total_features": meta["features_count"],
         "model_name": meta["model_name"],
         "classifier_class": meta["classifier_class"],
-        "database": "sqlite"
+        "database": "TiDB Cloud",
+        "database_status": database_status
     }
 
 
-# ------------------------------------------------------------------------------
+# ==============================================================================
 # 7. PATIENT READMISSION PREDICTION
-# ------------------------------------------------------------------------------
+# ==============================================================================
 
 @app.post(
     "/predict",
     response_model=PatientPredictionResponse,
     status_code=status.HTTP_200_OK,
     tags=["Prediction"],
-    summary="Predict 30-day hospital readmission risk for a patient"
+    summary="Predict 30-day hospital readmission risk"
 )
 def predict_readmission(request: PatientPredictionRequest):
     """
-    Accepts Patient ID, retrieves the corresponding dataset record,
-    and predicts the patient's 30-day readmission risk.
+    Retrieves a patient encounter, executes the trained ML pipeline,
+    and saves the prediction in TiDB Cloud.
     """
 
     # Step 1: Ensure model and dataset are loaded
@@ -367,12 +455,6 @@ def predict_readmission(request: PatientPredictionRequest):
 
         try:
             load_artifacts()
-
-        except FileNotFoundError as fnf_error:
-            raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail=str(fnf_error)
-            )
 
         except Exception as load_error:
             raise HTTPException(
@@ -389,46 +471,67 @@ def predict_readmission(request: PatientPredictionRequest):
             detail="Patient ID must be a positive integer."
         )
 
-    # Step 3: Search for patient
+    # Step 3: Search CSV first, then TiDB
+    db_patient = None
+
     matching_records = patient_dataset[
         patient_dataset["patient_nbr"] == patient_id
     ]
 
+    patient_source = "dataset"
+    patient_name = None
+
     if matching_records.empty:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=(
-                f"Patient ID {patient_id} was not found "
-                "in the hospital records."
-            )
+
+        db_patient = get_patient_by_id(
+            patient_id,
+            encounter_id=request.encounter_id
         )
 
-    # Step 4: Select encounter
-    if request.encounter_id is not None:
-
-        encounter_match = matching_records[
-            matching_records["encounter_id"] == request.encounter_id
-        ]
-
-        if encounter_match.empty:
-
-            available_encounters = (
-                matching_records["encounter_id"].tolist()
-            )
-
+        if not db_patient:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail=(
-                    f"Encounter ID {request.encounter_id} does not belong "
-                    f"to Patient ID {patient_id}. "
-                    f"Available encounter IDs: {available_encounters}"
+                    f"Patient ID {patient_id} or the requested encounter "
+                    "was not found in the hospital records or database."
                 )
             )
 
-        selected_encounter = encounter_match.iloc[0]
+        selected_encounter = pd.Series(
+            db_patient["clinical_data"]
+        )
+
+        patient_source = "database"
+        patient_name = db_patient.get("patient_name")
 
     else:
-        selected_encounter = matching_records.iloc[0]
+
+        # Step 4: Select encounter from CSV
+        if request.encounter_id is not None:
+
+            encounter_match = matching_records[
+                matching_records["encounter_id"] == request.encounter_id
+            ]
+
+            if encounter_match.empty:
+
+                available_encounters = (
+                    matching_records["encounter_id"].tolist()
+                )
+
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail=(
+                        f"Encounter ID {request.encounter_id} does not "
+                        f"belong to Patient ID {patient_id}. "
+                        f"Available encounter IDs: {available_encounters}"
+                    )
+                )
+
+            selected_encounter = encounter_match.iloc[0]
+
+        else:
+            selected_encounter = matching_records.iloc[0]
 
     # Step 5: Check required patient information
     required_info_fields = [
@@ -444,7 +547,11 @@ def predict_readmission(request: PatientPredictionRequest):
 
         val = selected_encounter.get(field_name)
 
-        if pd.isna(val) or val == "" or str(val).strip() == "":
+        if (
+            pd.isna(val)
+            or val == ""
+            or str(val).strip() == ""
+        ):
             missing_fields.append(field_name)
 
     if missing_fields:
@@ -466,7 +573,7 @@ def predict_readmission(request: PatientPredictionRequest):
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=(
-                f"Dataset is missing required feature columns: "
+                "Dataset is missing required feature columns: "
                 f"{missing_features}"
             )
         )
@@ -476,7 +583,11 @@ def predict_readmission(request: PatientPredictionRequest):
         [selected_encounter[expected_features]]
     )
 
-    patient_feature_df.replace("?", np.nan, inplace=True)
+    patient_feature_df = patient_feature_df.replace("?", np.nan)
+    patient_feature_df = patient_feature_df.where(
+        pd.notna(patient_feature_df),
+        np.nan
+    )
 
     # Convert nominal ID columns to strings
     for nominal_col in [
@@ -492,7 +603,6 @@ def predict_readmission(request: PatientPredictionRequest):
 
     # Step 8: Predict probability
     try:
-
         probabilities = model_pipeline.predict_proba(
             patient_feature_df
         )[0]
@@ -517,23 +627,34 @@ def predict_readmission(request: PatientPredictionRequest):
         2
     )
 
-    # Step 10: Save prediction in SQLite audit trail
+    # Step 10: Save prediction in TiDB, linked to the visit if applicable
     try:
 
         record_id = save_prediction(
             patient_id=int(patient_id),
             risk_percentage=risk_percentage,
-            risk_status=risk_assessment
+            risk_status=risk_assessment,
+            visit_id=(
+                db_patient.get("visit_id")
+                if patient_source == "database" and db_patient
+                else None
+            )
         )
 
         if record_id:
             print(
-                f"Prediction logged to SQLite audit trail "
+                f"Prediction logged to TiDB Cloud "
                 f"[ID #{record_id}] for Patient #{patient_id}"
+            )
+        else:
+            print(
+                f"[Database Warning] Prediction could not be saved "
+                f"for Patient #{patient_id}"
             )
 
     except Exception as db_err:
-        print(f"SQLite audit trail warning: {db_err}")
+        # Prediction can still be returned if audit logging fails.
+        print(f"TiDB audit trail warning: {db_err}")
 
     # Step 11: Format race information
     race_val = selected_encounter["race"]
@@ -562,7 +683,6 @@ def predict_readmission(request: PatientPredictionRequest):
 
     # Step 13: Construct response
     response_payload = {
-
         "patient_id": int(patient_id),
 
         "patient_information": {
@@ -584,20 +704,22 @@ def predict_readmission(request: PatientPredictionRequest):
             "threshold": round(optimal_threshold, 2)
         },
 
-        "clinical_data": clinical_data
+        "clinical_data": clinical_data,
+        "patient_source": patient_source,
+        "patient_name": patient_name
     }
 
     return response_payload
 
 
-# ------------------------------------------------------------------------------
-# 8. SQLITE PREDICTION AUDIT TRAIL
-# ------------------------------------------------------------------------------
+# ==============================================================================
+# 8. TiDB CLOUD PREDICTION AUDIT TRAIL
+# ==============================================================================
 
 @app.get(
     "/audit-trail",
     tags=["Audit Trail"],
-    summary="Retrieve SQL database audit trail records and summary metrics"
+    summary="Retrieve prediction audit trail records and summary metrics"
 )
 def get_audit_trail(
     patient_id: Optional[int] = None,
@@ -605,10 +727,7 @@ def get_audit_trail(
     sort_by: str = "newest",
     limit: int = 500
 ):
-    """
-    Retrieves prediction history from SQLite.
-    Supports patient ID, risk status, sorting, and limit filters.
-    """
+    """Retrieves prediction history from TiDB Cloud."""
 
     try:
 
@@ -624,8 +743,8 @@ def get_audit_trail(
 
         return {
             "status": "success",
-            "database": "SQLite 3",
-            "database_file": "hospital_readmission.db",
+            "database": "TiDB Cloud",
+            "database_file": None,
             "table": "prediction_history",
             "model_info": meta,
             "timezone": "IST (UTC+05:30)",
@@ -637,13 +756,13 @@ def get_audit_trail(
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Failed to query SQLite audit trail: {str(e)}"
+            detail=f"Failed to query TiDB audit trail: {str(e)}"
         )
 
 
-# ------------------------------------------------------------------------------
+# ==============================================================================
 # 9. SAVE DOCTOR FOLLOW-UP RECOMMENDATION
-# ------------------------------------------------------------------------------
+# ==============================================================================
 
 @app.post(
     "/recommendations",
@@ -653,9 +772,7 @@ def get_audit_trail(
 def create_patient_recommendation(
     payload: PatientRecommendationRequest
 ):
-    """
-    Saves a doctor's follow-up recommendation in SQLite.
-    """
+    """Saves a doctor's recommendation in TiDB Cloud."""
 
     try:
 
@@ -694,15 +811,13 @@ def create_patient_recommendation(
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=(
-                f"Failed to save recommendation in database: {str(e)}"
-            )
+            detail=f"Failed to save recommendation: {str(e)}"
         )
 
 
-# ------------------------------------------------------------------------------
+# ==============================================================================
 # 10. GET PATIENT RECOMMENDATIONS
-# ------------------------------------------------------------------------------
+# ==============================================================================
 
 @app.get(
     "/recommendations/{patient_id}",
@@ -710,10 +825,6 @@ def create_patient_recommendation(
     summary="Retrieve recommendations for a specific patient"
 )
 def get_recommendations_for_patient(patient_id: int):
-
-    """
-    Retrieves follow-up recommendations associated with a Patient ID.
-    """
 
     try:
 
@@ -739,12 +850,558 @@ def get_recommendations_for_patient(patient_id: int):
         )
 
 
+# ==============================================================================
+# 11. PATIENT REGISTRATION AND MULTIPLE VISITS
+# ==============================================================================
+
+def _clean_optional_str(
+    val: Optional[str],
+    treat_none_as_null: bool = False
+) -> Optional[str]:
+    """Normalizes optional string values."""
+
+    if val is None:
+        return None
+
+    cleaned = str(val).strip()
+
+    if cleaned in ["", "?"]:
+        return None
+
+    if treat_none_as_null and cleaned.lower() == "none":
+        return None
+
+    return cleaned
+
+
+def build_patient_clinical_record(
+    payload: NewPatientRequest,
+    patient_id: int,
+    encounter_id: int
+) -> dict:
+    """
+    Builds a clinical record compatible with the existing ML pipeline.
+    """
+
+    record = {
+        "encounter_id": int(encounter_id),
+        "patient_nbr": int(patient_id),
+
+        "race": (
+            payload.race.strip()
+            if payload.race and payload.race.strip()
+            else "Caucasian"
+        ),
+
+        "gender": payload.gender.strip(),
+        "age": payload.age.strip(),
+        "weight": _clean_optional_str(payload.weight),
+
+        "admission_type_id": str(
+            payload.admission_type_id
+        ).strip(),
+
+        "discharge_disposition_id": str(
+            payload.discharge_disposition_id
+        ).strip(),
+
+        "admission_source_id": str(
+            payload.admission_source_id
+        ).strip(),
+
+        "time_in_hospital": int(payload.time_in_hospital),
+
+        "payer_code": _clean_optional_str(payload.payer_code),
+
+        "medical_specialty": (
+            _clean_optional_str(payload.medical_specialty)
+            or "InternalMedicine"
+        ),
+
+        "num_lab_procedures": int(payload.num_lab_procedures),
+        "num_procedures": int(payload.num_procedures),
+        "num_medications": int(payload.num_medications),
+
+        "number_outpatient": int(payload.number_outpatient),
+        "number_emergency": int(payload.number_emergency),
+        "number_inpatient": int(payload.number_inpatient),
+
+        "diag_1": _clean_optional_str(payload.diag_1) or "250",
+        "diag_2": _clean_optional_str(payload.diag_2),
+        "diag_3": _clean_optional_str(payload.diag_3),
+
+        "number_diagnoses": int(payload.number_diagnoses),
+
+        "max_glu_serum": _clean_optional_str(
+            payload.max_glu_serum,
+            treat_none_as_null=True
+        ),
+
+        "A1Cresult": _clean_optional_str(
+            payload.A1Cresult,
+            treat_none_as_null=True
+        )
+    }
+
+    # Initialize all diabetic medication columns
+    for med_col in DIABETIC_MEDICATION_COLUMNS:
+        record[med_col] = "No"
+
+    # Apply the medication fields supplied directly
+    for key_med in [
+        "insulin",
+        "metformin",
+        "glipizide",
+        "glyburide",
+        "glimepiride",
+        "pioglitazone",
+        "rosiglitazone"
+    ]:
+
+        val = getattr(payload, key_med, "No")
+        record[key_med] = str(val).strip() if val else "No"
+
+    # Apply optional medication overrides
+    if payload.medications:
+
+        for med_col, med_val in payload.medications.items():
+
+            if med_col in DIABETIC_MEDICATION_COLUMNS and med_val:
+                record[med_col] = str(med_val).strip()
+
+    record["change"] = (
+        payload.change.strip()
+        if payload.change
+        else "No"
+    )
+
+    record["diabetesMed"] = (
+        payload.diabetesMed.strip()
+        if payload.diabetesMed
+        else "Yes"
+    )
+
+    record["readmitted"] = None
+
+    return record
+
+
 # ------------------------------------------------------------------------------
-# 11. SERVE FRONTEND CSS, JAVASCRIPT AND OTHER ASSETS
+# 11A. REGISTER A NEW PATIENT
 # ------------------------------------------------------------------------------
 
-# Register this AFTER the API routes so it does not intercept them.
-# The frontend folder contains index.html, app.js, style.css, etc.
+@app.post(
+    "/patients",
+    status_code=status.HTTP_201_CREATED,
+    tags=["Patients"],
+    summary="Register a new patient in TiDB Cloud"
+)
+def register_new_patient(payload: NewPatientRequest):
+    """
+    Registers a new patient and creates their first visit.
+    Existing patient IDs cannot be registered again through this endpoint.
+    """
+
+    if patient_dataset is None:
+
+        try:
+            load_artifacts()
+
+        except Exception as load_error:
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=f"Service initialization error: {str(load_error)}"
+            )
+
+    try:
+
+        # Determine patient ID
+        if payload.patient_id is not None:
+
+            pid = int(payload.patient_id)
+
+            exists_in_csv = not patient_dataset[
+                patient_dataset["patient_nbr"] == pid
+            ].empty
+
+            if exists_in_csv or patient_exists_in_db(pid):
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail=(
+                        f"Patient ID {pid} already exists. "
+                        "Choose another ID or leave it blank "
+                        "to auto-generate one."
+                    )
+                )
+
+        else:
+
+            pid = get_next_generated_patient_id()
+
+            while (
+                not patient_dataset[
+                    patient_dataset["patient_nbr"] == pid
+                ].empty
+                or patient_exists_in_db(pid)
+            ):
+                pid += 1
+
+        # Determine first encounter ID
+        if payload.encounter_id is not None:
+            enc_id = int(payload.encounter_id)
+        else:
+            enc_id = pid * 10 + 1
+
+        clinical_record = build_patient_clinical_record(
+            payload,
+            pid,
+            enc_id
+        )
+
+        saved_patient = save_patient(
+            patient_id=pid,
+            encounter_id=enc_id,
+            clinical_data=clinical_record,
+            patient_name=payload.patient_name
+        )
+
+        return {
+            "status": "success",
+            "message": (
+                f"Patient #{pid} saved to TiDB Cloud "
+                "and ready for cross-device retrieval and prediction."
+            ),
+            "patient": saved_patient
+        }
+
+    except HTTPException:
+        raise
+
+    except Exception as e:
+
+        if "duplicate" in str(e).lower() or "1062" in str(e):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=(
+                    "This patient ID or encounter ID already exists."
+                )
+            )
+
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Failed to register patient: {str(e)}"
+        )
+
+
+# ------------------------------------------------------------------------------
+# 11B. ADD ANOTHER VISIT FOR AN EXISTING PATIENT
+# ------------------------------------------------------------------------------
+
+@app.post(
+    "/patients/{patient_id}/visits",
+    status_code=status.HTTP_201_CREATED,
+    tags=["Patients"],
+    summary="Create a new visit for an existing patient"
+)
+def create_patient_visit(
+    patient_id: int,
+    payload: NewPatientRequest
+):
+    """
+    Creates a separate clinical visit for an existing TiDB patient.
+
+    The patient master record is reused.
+    A new encounter and clinical snapshot are stored.
+    No prediction is automatically generated.
+    """
+
+    if patient_id <= 0:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Patient ID must be a positive integer."
+        )
+
+    # The patient must already exist in TiDB
+    if not patient_exists_in_db(patient_id):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=(
+                f"Patient #{patient_id} does not exist "
+                "in TiDB Cloud. Register the patient first."
+            )
+        )
+
+    # If a patient ID is also supplied in the body, it must match the URL
+    if (
+        payload.patient_id is not None
+        and int(payload.patient_id) != int(patient_id)
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=(
+                "The patient_id in the request body must match "
+                "the patient_id in the URL."
+            )
+        )
+
+    try:
+
+        # Generate a new encounter ID or use the supplied one
+        if payload.encounter_id is not None:
+            enc_id = int(payload.encounter_id)
+        else:
+            enc_id = get_next_encounter_id(patient_id)
+
+        # Prevent an already-used encounter ID
+        existing_visit = get_patient_by_id(
+            patient_id,
+            encounter_id=enc_id
+        )
+
+        if existing_visit:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=(
+                    f"Encounter ID {enc_id} already exists "
+                    f"for Patient #{patient_id}."
+                )
+            )
+
+        clinical_record = build_patient_clinical_record(
+            payload,
+            patient_id,
+            enc_id
+        )
+
+        saved_visit = save_patient(
+            patient_id=patient_id,
+            encounter_id=enc_id,
+            clinical_data=clinical_record,
+            patient_name=None
+        )
+
+        return {
+            "status": "success",
+            "message": (
+                f"New visit created for Patient #{patient_id}. "
+                "No prediction has been generated yet."
+            ),
+            "visit": saved_visit
+        }
+
+    except HTTPException:
+        raise
+
+    except Exception as e:
+
+        if "duplicate" in str(e).lower() or "1062" in str(e):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=(
+                    "This encounter ID already exists "
+                    "for the selected patient."
+                )
+            )
+
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Failed to create patient visit: {str(e)}"
+        )
+
+
+# ------------------------------------------------------------------------------
+# 11C. LIST SAVED PATIENTS
+# ------------------------------------------------------------------------------
+
+@app.get(
+    "/patients",
+    tags=["Patients"],
+    summary="List patients saved in TiDB Cloud"
+)
+def list_saved_patients(limit: int = 100):
+    """Returns saved patients with their latest visit details."""
+
+    try:
+
+        patients = get_all_saved_patients(limit=limit)
+
+        return {
+            "status": "success",
+            "total": len(patients),
+            "patients": patients
+        }
+
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Failed to retrieve saved patients: {str(e)}"
+        )
+
+
+# ------------------------------------------------------------------------------
+# 11D. GET ALL VISITS FOR ONE PATIENT
+# ------------------------------------------------------------------------------
+
+@app.get(
+    "/patients/{patient_id}/visits",
+    tags=["Patients"],
+    summary="Retrieve all saved visits for a patient"
+)
+def list_patient_visits(
+    patient_id: int,
+    limit: int = 100
+):
+    """
+    Returns a patient's visit history, newest first.
+    This endpoint is read-only.
+    """
+
+    if patient_id <= 0:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Patient ID must be a positive integer."
+        )
+
+    try:
+
+        visits = get_patient_visits(
+            patient_id=patient_id,
+            limit=limit
+        )
+
+        if not visits:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"No saved visits found for Patient #{patient_id}."
+            )
+
+        return {
+            "status": "success",
+            "patient_id": patient_id,
+            "total_visits": len(visits),
+            "visits": visits
+        }
+
+    except HTTPException:
+        raise
+
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Failed to retrieve patient visits: {str(e)}"
+        )
+
+
+# ------------------------------------------------------------------------------
+# 11E. GET PATIENT BY ID
+# ------------------------------------------------------------------------------
+
+@app.get(
+    "/patients/{patient_id}",
+    tags=["Patients"],
+    summary="Retrieve the latest or specific stored clinical record for a patient"
+)
+def get_saved_patient(
+    patient_id: int,
+    encounter_id: Optional[int] = None
+):
+    """
+    Retrieves the requested TiDB visit (or latest saved TiDB visit if encounter_id is omitted).
+    If the patient is not in TiDB, searches the original hospital CSV.
+    This endpoint does not generate a prediction or create a visit.
+    """
+
+    db_patient = get_patient_by_id(patient_id, encounter_id=encounter_id)
+
+    if db_patient:
+        return {
+            "status": "success",
+            "patient": db_patient
+        }
+
+    if encounter_id is not None and patient_exists_in_db(patient_id):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=(
+                f"Encounter ID {encounter_id} was not found "
+                f"for Patient ID {patient_id}."
+            )
+        )
+
+    if patient_dataset is None:
+
+        try:
+            load_artifacts()
+
+        except Exception as load_error:
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=f"Service initialization error: {str(load_error)}"
+            )
+
+    matching = patient_dataset[
+        patient_dataset["patient_nbr"] == patient_id
+    ]
+
+    if matching.empty:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=(
+                f"Patient ID {patient_id} was not found "
+                "in TiDB Cloud or the hospital dataset."
+            )
+        )
+
+    if encounter_id is not None:
+        encounter_match = matching[
+            matching["encounter_id"] == encounter_id
+        ]
+        if encounter_match.empty:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=(
+                    f"Encounter ID {encounter_id} was not found "
+                    f"for Patient ID {patient_id}."
+                )
+            )
+        row = encounter_match.iloc[0]
+    else:
+        # Return the first matching CSV encounter, preserving original behavior
+        row = matching.iloc[0]
+
+    clinical_data = {}
+
+    for col, val in row.items():
+
+        if pd.isna(val) or str(val).strip() in ["?", ""]:
+            clinical_data[col] = None
+
+        elif isinstance(val, (np.integer, int)):
+            clinical_data[col] = int(val)
+
+        elif isinstance(val, (np.floating, float)):
+            clinical_data[col] = float(val)
+
+        else:
+            clinical_data[col] = str(val)
+
+    return {
+        "status": "success",
+        "patient": {
+            "patient_id": int(patient_id),
+            "encounter_id": int(row["encounter_id"]),
+            "patient_name": None,
+            "clinical_data": clinical_data,
+            "source": "dataset"
+        }
+    }
+
+
+# ==============================================================================
+# 12. SERVE FRONTEND CSS, JAVASCRIPT AND OTHER ASSETS
+# ==============================================================================
+
+# Keep this AFTER all API routes so it does not intercept them.
 
 if FRONTEND_DIR.is_dir():
 
@@ -763,16 +1420,16 @@ else:
     )
 
 
-# ------------------------------------------------------------------------------
-# 12. LOCAL SERVER EXECUTION
-# ------------------------------------------------------------------------------
+# ==============================================================================
+# 13. LOCAL SERVER EXECUTION
+# ==============================================================================
 
 if __name__ == "__main__":
 
     import uvicorn
 
     print(
-        "\nStarting Uvicorn server on http://127.0.0.1:8000 ..."
+        "\nStarting Cava+ server on http://127.0.0.1:8000 ..."
     )
 
     print(

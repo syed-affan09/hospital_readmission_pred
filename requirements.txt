@@ -1,8 +1,9 @@
-fastapi
+fastapi==0.115.12
 uvicorn
 pandas
 numpy
 scikit-learn
 joblib
 mysql-connector-python
+PyMySQL
 python-dotenv

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Cava+ — Hospital Readmission Risk AI</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32' fill='none'><rect width='32' height='32' rx='8' fill='%230a192f'/><rect x='0.75' y='0.75' width='30.5' height='30.5' rx='7.25' stroke='%231e3a5f' stroke-width='1.2' fill='none'/><path d='M 19.6 10.4 A 7.6 7.6 0 1 0 19.6 21.6' stroke='%232dd4bf' stroke-width='2.8' stroke-linecap='round' fill='none'/><path d='M 19.5 16 h 5.8 M 22.4 13.1 v 5.8' stroke='%23ffffff' stroke-width='2.4' stroke-linecap='round'/></svg>">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=20261204">
 </head>
 <body>
 
@@ -363,9 +363,23 @@
         <div class="view-header-strip mb-6">
           <div>
             <h1 class="view-title">Doctor Portal &bull; Clinical Patient Directory</h1>
-            <p class="view-subtitle">Retrieve patient records by Patient ID, inspect 50 dataset attributes, and evaluate 30-day readmission risk.</p>
+            <p class="view-subtitle">Retrieve patient records by Patient ID, register new patients to the database, and evaluate 30-day readmission risk across devices.</p>
           </div>
-          <div class="flex items-center gap-2">
+          <div class="flex items-center gap-2 flex-wrap">
+            <button type="button" class="btn btn-teal btn-sm flex items-center gap-2" id="btn-open-add-patient" onclick="CavaApp.openAddPatientModal()">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="12" y1="5" x2="12" y2="19"/>
+                <line x1="5" y1="12" x2="19" y2="12"/>
+              </svg>
+              <span>Register New Patient</span>
+            </button>
+            <button type="button" class="btn btn-navy-outline btn-sm flex items-center gap-2" id="btn-open-add-visit" onclick="CavaApp.openAddVisitModal()">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="12" y1="5" x2="12" y2="19"/>
+                <line x1="5" y1="12" x2="19" y2="12"/>
+              </svg>
+              <span>Register New Visit</span>
+            </button>
             <span class="badge badge-teal">Live Inference Engine</span>
           </div>
         </div>
@@ -374,7 +388,7 @@
         <div class="patient-search-card mb-6">
           <div class="search-card-header mb-3">
             <h2 class="search-card-title">Patient ID Search &amp; Risk Evaluation</h2>
-            <p class="search-card-desc">Enter a Patient ID (matches <code>patient_nbr</code> in dataset) to retrieve clinical encounter records and trigger the trained ML readmission pipeline.</p>
+            <p class="search-card-desc">Enter any Patient ID (from <code>diabetic_data.csv</code> or newly saved database patients) to retrieve clinical records and run the ML readmission pipeline.</p>
           </div>
 
           <form id="doctor-search-form" class="search-input-wrapper">
@@ -389,6 +403,9 @@
             </div>
             <button type="submit" class="btn btn-teal btn-search" id="search-submit-btn">
               Evaluate Risk &rarr;
+            </button>
+            <button type="button" class="btn btn-secondary btn-search-history" id="btn-view-visit-history" onclick="CavaApp.viewPatientHistoryFromSearch()">
+              View Visit History
             </button>
           </form>
 
@@ -414,6 +431,22 @@
               </button>
             </div>
           </div>
+
+          <!-- Saved Database Patients (Cross-Device Sync) -->
+          <div id="saved-patients-section" class="saved-patients-wrapper mt-4 pt-3 border-t border-slate-200">
+            <div class="flex items-center justify-between mb-2">
+              <div class="flex items-center gap-2">
+                <span class="quick-samples-label">Saved Database Patients (Cross-Device):</span>
+                <span id="saved-patients-count" class="badge badge-neutral text-xs">0 Saved</span>
+              </div>
+              <button type="button" class="btn btn-secondary btn-xs" onclick="CavaApp.refreshSavedPatients(true)" title="Sync saved patients from database">
+                Refresh List
+              </button>
+            </div>
+            <div id="saved-patients-chips" class="quick-samples-chips">
+              <span class="text-xs text-muted">No custom patients saved yet. Click &ldquo;+ Add New Patient&rdquo; to register one.</span>
+            </div>
+          </div>
         </div>
 
         <!-- Loading Spinner Container -->
@@ -434,6 +467,41 @@
         <div id="patient-content" class="hidden">
           <!-- Dynamic Prediction Result Card (Rendered via CavaApp.renderPredictionResult) -->
           <div id="patient-prediction-card"></div>
+
+          <!-- Multiple Visit History Card (Shown for TiDB Database Patients) -->
+          <div id="patient-visit-history-card" class="card mb-6 hidden">
+            <div class="card-header">
+              <div>
+                <div class="flex items-center gap-2">
+                  <h3 class="card-title">Patient Visit History &amp; Encounters &bull; Patient #<span id="visit-history-patient-id">-</span></h3>
+                  <span id="visit-history-count-badge" class="badge badge-teal">0 Visits</span>
+                </div>
+                <p class="text-xs text-muted mt-1">
+                  Select any encounter to inspect its clinical record or evaluate its 30-day readmission risk independently.
+                </p>
+              </div>
+              <button type="button" class="btn btn-teal btn-sm" id="btn-visit-history-add-new" onclick="CavaApp.openAddVisitModalForActivePatient()">
+                + Register New Visit
+              </button>
+            </div>
+            <div class="card-body p-0">
+              <div class="table-responsive">
+                <table class="table visit-history-table">
+                  <thead>
+                    <tr>
+                      <th>Encounter ID</th>
+                      <th>Length of Stay</th>
+                      <th>Primary Diagnosis</th>
+                      <th>Recorded At (IST)</th>
+                      <th>Status</th>
+                      <th>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody id="visit-history-table-body"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
 
           <!-- Structured Patient Details (Organized into Demographics, Admission, Clinical Cards) -->
           <div class="section-grid-3 mb-6">
@@ -1299,6 +1367,721 @@
   </main>
 
   <!-- ========================================================================
+       ADD NEW PATIENT MODAL (SQLite Persistence for Cross-Device Prediction)
+       ======================================================================== -->
+  <div id="add-patient-modal" class="cava-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="add-patient-modal-title">
+    <div class="cava-modal-dialog">
+      <div class="cava-modal-header">
+        <div>
+          <h2 id="add-patient-modal-title" class="cava-modal-title">Register New Patient Record</h2>
+          <p class="cava-modal-subtitle">Saved to SQLite database so any connected device can retrieve clinical data and predict 30-day readmission risk.</p>
+        </div>
+        <button type="button" class="cava-modal-close" onclick="CavaApp.closeAddPatientModal()" aria-label="Close modal">&times;</button>
+      </div>
+
+      <form id="add-patient-form" onsubmit="CavaApp.handleSaveNewPatient(event, true)">
+        <div class="cava-modal-body">
+          <div id="add-patient-error" class="alert alert-danger hidden mb-4"></div>
+
+          <!-- Section 1: Identification & Demographics -->
+          <div class="modal-form-section">
+            <h3 class="modal-section-heading">1. Identification &amp; Demographics</h3>
+            <div class="modal-form-grid">
+              <div class="form-group">
+                <label class="form-label" for="np-patient-id">Patient ID <span class="text-xs text-muted font-normal">(Optional &bull; Auto-generated if blank)</span></label>
+                <input type="number" id="np-patient-id" class="form-control" min="1" placeholder="e.g. 90000001 (leave blank for auto)">
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="np-patient-name">Patient Name / Label <span class="text-xs text-muted font-normal">(Optional)</span></label>
+                <input type="text" id="np-patient-name" class="form-control" maxlength="120" placeholder="e.g. John Doe">
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="np-gender">Gender <span class="text-danger">*</span></label>
+                <select id="np-gender" class="form-control" required>
+                  <option value="Female">Female</option>
+                  <option value="Male">Male</option>
+                  <option value="Unknown/Invalid">Unknown / Invalid</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="np-age">Age Bracket <span class="text-danger">*</span></label>
+                <select id="np-age" class="form-control" required>
+                  <option value="[0-10)">[0-10)</option>
+                  <option value="[10-20)">[10-20)</option>
+                  <option value="[20-30)">[20-30)</option>
+                  <option value="[30-40)">[30-40)</option>
+                  <option value="[40-50)">[40-50)</option>
+                  <option value="[50-60)" selected>[50-60)</option>
+                  <option value="[60-70)">[60-70)</option>
+                  <option value="[70-80)">[70-80)</option>
+                  <option value="[80-90)">[80-90)</option>
+                  <option value="[90-100)">[90-100)</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="np-race">Race / Ethnicity <span class="text-danger">*</span></label>
+                <select id="np-race" class="form-control" required>
+                  <option value="Caucasian" selected>Caucasian</option>
+                  <option value="AfricanAmerican">AfricanAmerican</option>
+                  <option value="Hispanic">Hispanic</option>
+                  <option value="Asian">Asian</option>
+                  <option value="Other">Other</option>
+                  <option value="?">Unknown / Not Specified</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="np-weight">Weight Bracket</label>
+                <select id="np-weight" class="form-control">
+                  <option value="?" selected>Not Recorded</option>
+                  <option value="[0-25)">[0-25)</option>
+                  <option value="[25-50)">[25-50)</option>
+                  <option value="[50-75)">[50-75)</option>
+                  <option value="[75-100)">[75-100)</option>
+                  <option value="[100-125)">[100-125)</option>
+                  <option value="[125-150)">[125-150)</option>
+                  <option value="[150-175)">[150-175)</option>
+                  <option value="[175-200)">[175-200)</option>
+                  <option value=">200">&gt;200</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <!-- Section 2: Hospital Admission & Stay -->
+          <div class="modal-form-section">
+            <h3 class="modal-section-heading">2. Hospital Admission &amp; Stay</h3>
+            <div class="modal-form-grid">
+              <div class="form-group">
+                <label class="form-label" for="np-time-in-hospital">Length of Stay (Days, 1–14) <span class="text-danger">*</span></label>
+                <input type="number" id="np-time-in-hospital" class="form-control" min="1" max="14" value="4" required>
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="np-admission-type">Admission Type</label>
+                <select id="np-admission-type" class="form-control">
+                  <option value="1" selected>1 — Emergency</option>
+                  <option value="2">2 — Urgent</option>
+                  <option value="3">3 — Elective</option>
+                  <option value="4">4 — Newborn</option>
+                  <option value="5">5 — Not Available</option>
+                  <option value="6">6 — NULL</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="np-discharge-disp">Discharge Disposition</label>
+                <select id="np-discharge-disp" class="form-control">
+                  <option value="1" selected>1 — Discharged to Home</option>
+                  <option value="2">2 — Short-Term Hospital</option>
+                  <option value="3">3 — Skilled Nursing Facility (SNF)</option>
+                  <option value="6">6 — Home Health Service</option>
+                  <option value="18">18 — Not Available</option>
+                  <option value="22">22 — Rehab Facility</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="np-admission-source">Admission Source</label>
+                <select id="np-admission-source" class="form-control">
+                  <option value="7" selected>7 — Emergency Room</option>
+                  <option value="1">1 — Physician Referral</option>
+                  <option value="2">2 — Clinic Referral</option>
+                  <option value="4">4 — Transfer from Hospital</option>
+                  <option value="17">17 — NULL</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="np-medical-specialty">Admitting Medical Specialty</label>
+                <select id="np-medical-specialty" class="form-control">
+                  <option value="InternalMedicine" selected>InternalMedicine</option>
+                  <option value="Emergency/Trauma">Emergency/Trauma</option>
+                  <option value="Family/GeneralPractice">Family/GeneralPractice</option>
+                  <option value="Cardiology">Cardiology</option>
+                  <option value="Surgery-General">Surgery-General</option>
+                  <option value="Endocrinology">Endocrinology</option>
+                  <option value="Nephrology">Nephrology</option>
+                  <option value="?">Not Recorded</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="np-payer-code">Payer Code</label>
+                <input type="text" id="np-payer-code" class="form-control" placeholder="e.g. MC, BC, HM (or leave blank)">
+              </div>
+            </div>
+          </div>
+
+          <!-- Section 3: Clinical Utilization & Diagnoses -->
+          <div class="modal-form-section">
+            <h3 class="modal-section-heading">3. Clinical Utilization &amp; Diagnoses</h3>
+            <div class="modal-form-grid modal-form-grid-3">
+              <div class="form-group">
+                <label class="form-label" for="np-inpatient">Prior Inpatient Admissions</label>
+                <input type="number" id="np-inpatient" class="form-control" min="0" max="50" value="0">
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="np-emergency">Prior Emergency Visits</label>
+                <input type="number" id="np-emergency" class="form-control" min="0" max="50" value="0">
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="np-outpatient">Prior Outpatient Visits</label>
+                <input type="number" id="np-outpatient" class="form-control" min="0" max="50" value="0">
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="np-num-diagnoses">Total Diagnoses</label>
+                <input type="number" id="np-num-diagnoses" class="form-control" min="1" max="16" value="6">
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="np-num-labs">Lab Procedures</label>
+                <input type="number" id="np-num-labs" class="form-control" min="0" max="150" value="42">
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="np-num-procedures">Non-Lab Procedures</label>
+                <input type="number" id="np-num-procedures" class="form-control" min="0" max="10" value="1">
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="np-num-meds">Distinct Medications</label>
+                <input type="number" id="np-num-meds" class="form-control" min="0" max="90" value="14">
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="np-diag-1">Primary Diagnosis (ICD-9)</label>
+                <input type="text" id="np-diag-1" class="form-control" value="250" placeholder="e.g. 250, 428, 414">
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="np-diag-2">Secondary Diagnosis (ICD-9)</label>
+                <input type="text" id="np-diag-2" class="form-control" placeholder="e.g. 401 (optional)">
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="np-diag-3">Additional Diagnosis (ICD-9)</label>
+                <input type="text" id="np-diag-3" class="form-control" placeholder="e.g. 272 (optional)">
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="np-max-glu">Max Glucose Serum</label>
+                <select id="np-max-glu" class="form-control">
+                  <option value="None" selected>None (Not Tested)</option>
+                  <option value="Norm">Norm</option>
+                  <option value=">200">&gt;200</option>
+                  <option value=">300">&gt;300</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="np-a1c">HbA1c Result</label>
+                <select id="np-a1c" class="form-control">
+                  <option value="None" selected>None (Not Tested)</option>
+                  <option value="Norm">Norm</option>
+                  <option value=">7">&gt;7</option>
+                  <option value=">8">&gt;8</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <!-- Section 4: Diabetic Medications & Treatment -->
+          <div class="modal-form-section">
+            <h3 class="modal-section-heading">4. Diabetic Medications &amp; Treatment</h3>
+            <div class="modal-form-grid modal-form-grid-3">
+              <div class="form-group">
+                <label class="form-label" for="np-diabetes-med">Diabetes Med Prescribed</label>
+                <select id="np-diabetes-med" class="form-control">
+                  <option value="Yes" selected>Yes</option>
+                  <option value="No">No</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="np-change">Medication Adjusted (Change)</label>
+                <select id="np-change" class="form-control">
+                  <option value="No" selected>No</option>
+                  <option value="Ch">Ch (Changed)</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="np-insulin">Insulin</label>
+                <select id="np-insulin" class="form-control">
+                  <option value="No" selected>No</option>
+                  <option value="Steady">Steady</option>
+                  <option value="Up">Up</option>
+                  <option value="Down">Down</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="np-metformin">Metformin</label>
+                <select id="np-metformin" class="form-control">
+                  <option value="No" selected>No</option>
+                  <option value="Steady">Steady</option>
+                  <option value="Up">Up</option>
+                  <option value="Down">Down</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="np-glipizide">Glipizide</label>
+                <select id="np-glipizide" class="form-control">
+                  <option value="No" selected>No</option>
+                  <option value="Steady">Steady</option>
+                  <option value="Up">Up</option>
+                  <option value="Down">Down</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="np-glyburide">Glyburide</label>
+                <select id="np-glyburide" class="form-control">
+                  <option value="No" selected>No</option>
+                  <option value="Steady">Steady</option>
+                  <option value="Up">Up</option>
+                  <option value="Down">Down</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="np-glimepiride">Glimepiride</label>
+                <select id="np-glimepiride" class="form-control">
+                  <option value="No" selected>No</option>
+                  <option value="Steady">Steady</option>
+                  <option value="Up">Up</option>
+                  <option value="Down">Down</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="np-pioglitazone">Pioglitazone</label>
+                <select id="np-pioglitazone" class="form-control">
+                  <option value="No" selected>No</option>
+                  <option value="Steady">Steady</option>
+                  <option value="Up">Up</option>
+                  <option value="Down">Down</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="np-rosiglitazone">Rosiglitazone</label>
+                <select id="np-rosiglitazone" class="form-control">
+                  <option value="No" selected>No</option>
+                  <option value="Steady">Steady</option>
+                  <option value="Up">Up</option>
+                  <option value="Down">Down</option>
+                </select>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="cava-modal-footer">
+          <button type="button" class="btn btn-secondary btn-sm" onclick="CavaApp.closeAddPatientModal()">Cancel</button>
+          <div class="flex items-center gap-2">
+            <button type="button" id="btn-save-patient-only" class="btn btn-secondary btn-sm" onclick="CavaApp.handleSaveNewPatient(event, false)">Save to Database</button>
+            <button type="submit" id="btn-save-and-predict" class="btn btn-teal btn-sm">Save &amp; Evaluate Risk &rarr;</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ========================================================================
+       REGISTER NEW VISIT MODAL (Existing TiDB Patient -> New Encounter Snapshot)
+       ======================================================================== -->
+  <div id="add-visit-modal" class="cava-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="add-visit-modal-title">
+    <div class="cava-modal-dialog">
+      <div class="cava-modal-header">
+        <div>
+          <h2 id="add-visit-modal-title" class="cava-modal-title">Register New Visit for Existing Patient</h2>
+          <p class="cava-modal-subtitle">Load an existing patient from TiDB Cloud and record a new independent hospital encounter.</p>
+        </div>
+        <button type="button" class="cava-modal-close" onclick="CavaApp.closeAddVisitModal()" aria-label="Close modal">&times;</button>
+      </div>
+
+      <form id="add-visit-form" onsubmit="CavaApp.handleSaveNewVisit(event, false)">
+        <div class="cava-modal-body">
+          <div id="add-visit-error" class="alert alert-danger hidden mb-4"></div>
+
+          <!-- Step 1: Select Existing Patient -->
+          <div class="modal-form-section">
+            <h3 class="modal-section-heading">Step 1. Select Existing Patient</h3>
+            <div class="visit-patient-lookup-row mb-3">
+              <div class="form-group flex-1">
+                <label class="form-label" for="nv-patient-id">Existing Patient ID <span class="text-danger">*</span></label>
+                <input type="number" id="nv-patient-id" class="form-control" min="1" required placeholder="Enter existing Patient ID (e.g. 123)">
+              </div>
+              <div class="visit-lookup-btn-wrap">
+                <button type="button" id="btn-load-existing-patient" class="btn btn-teal btn-sm" onclick="CavaApp.loadExistingPatientForVisit()">
+                  Load Patient
+                </button>
+              </div>
+            </div>
+
+            <div id="nv-patient-demographics" class="visit-demographics-panel hidden">
+              <div class="flex items-center justify-between mb-3">
+                <span class="text-xs font-bold text-teal uppercase tracking-wider">Verified Existing Patient (Read-Only Demographics)</span>
+                <span id="nv-existing-visits-badge" class="badge badge-teal">0 Visits on File</span>
+              </div>
+              <div class="modal-form-grid modal-form-grid-3">
+                <div class="form-group">
+                  <label class="form-label" for="nv-patient-name">Patient Name</label>
+                  <input type="text" id="nv-patient-name" class="form-control readonly-field" readonly>
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="nv-gender">Gender</label>
+                  <input type="text" id="nv-gender" class="form-control readonly-field" readonly>
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="nv-age">Age Bracket</label>
+                  <input type="text" id="nv-age" class="form-control readonly-field" readonly>
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="nv-race">Race / Ethnicity</label>
+                  <input type="text" id="nv-race" class="form-control readonly-field" readonly>
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="nv-weight">Weight Bracket</label>
+                  <input type="text" id="nv-weight" class="form-control readonly-field" readonly>
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="nv-next-encounter-id">New Encounter ID <span class="text-xs text-muted font-normal">(Auto-Generated)</span></label>
+                  <input type="text" id="nv-next-encounter-id" class="form-control readonly-field font-bold text-teal" readonly>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Step 2: Register New Hospital Encounter (Shown after patient is loaded) -->
+          <div id="nv-encounter-step" class="hidden">
+            <!-- Section 2: Hospital Admission & Stay -->
+            <div class="modal-form-section">
+              <h3 class="modal-section-heading">Step 2. Hospital Admission &amp; Stay</h3>
+              <div class="modal-form-grid">
+                <div class="form-group">
+                  <label class="form-label" for="nv-time-in-hospital">Length of Stay (Days, 1–14) <span class="text-danger">*</span></label>
+                  <input type="number" id="nv-time-in-hospital" class="form-control" min="1" max="14" value="4" required>
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="nv-admission-type">Admission Type</label>
+                  <select id="nv-admission-type" class="form-control">
+                    <option value="1" selected>1 — Emergency</option>
+                    <option value="2">2 — Urgent</option>
+                    <option value="3">3 — Elective</option>
+                    <option value="4">4 — Newborn</option>
+                    <option value="5">5 — Not Available</option>
+                    <option value="6">6 — NULL</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="nv-discharge-disp">Discharge Disposition</label>
+                  <select id="nv-discharge-disp" class="form-control">
+                    <option value="1" selected>1 — Discharged to Home</option>
+                    <option value="2">2 — Short-Term Hospital</option>
+                    <option value="3">3 — Skilled Nursing Facility (SNF)</option>
+                    <option value="6">6 — Home Health Service</option>
+                    <option value="18">18 — Not Available</option>
+                    <option value="22">22 — Rehab Facility</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="nv-admission-source">Admission Source</label>
+                  <select id="nv-admission-source" class="form-control">
+                    <option value="7" selected>7 — Emergency Room</option>
+                    <option value="1">1 — Physician Referral</option>
+                    <option value="2">2 — Clinic Referral</option>
+                    <option value="4">4 — Transfer from Hospital</option>
+                    <option value="17">17 — NULL</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="nv-medical-specialty">Admitting Medical Specialty</label>
+                  <select id="nv-medical-specialty" class="form-control">
+                    <option value="InternalMedicine" selected>InternalMedicine</option>
+                    <option value="Emergency/Trauma">Emergency/Trauma</option>
+                    <option value="Family/GeneralPractice">Family/GeneralPractice</option>
+                    <option value="Cardiology">Cardiology</option>
+                    <option value="Surgery-General">Surgery-General</option>
+                    <option value="Endocrinology">Endocrinology</option>
+                    <option value="Nephrology">Nephrology</option>
+                    <option value="?">Not Recorded</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="nv-payer-code">Payer Code</label>
+                  <input type="text" id="nv-payer-code" class="form-control" placeholder="e.g. MC, BC, HM (or leave blank)">
+                </div>
+              </div>
+            </div>
+
+            <!-- Section 3: Clinical Utilization & Diagnoses -->
+            <div class="modal-form-section">
+              <h3 class="modal-section-heading">Clinical Utilization &amp; Diagnoses</h3>
+              <div class="modal-form-grid modal-form-grid-3">
+                <div class="form-group">
+                  <label class="form-label" for="nv-inpatient">Prior Inpatient Admissions</label>
+                  <input type="number" id="nv-inpatient" class="form-control" min="0" max="50" value="0">
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="nv-emergency">Prior Emergency Visits</label>
+                  <input type="number" id="nv-emergency" class="form-control" min="0" max="50" value="0">
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="nv-outpatient">Prior Outpatient Visits</label>
+                  <input type="number" id="nv-outpatient" class="form-control" min="0" max="50" value="0">
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="nv-num-diagnoses">Total Diagnoses</label>
+                  <input type="number" id="nv-num-diagnoses" class="form-control" min="1" max="16" value="6">
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="nv-num-labs">Lab Procedures</label>
+                  <input type="number" id="nv-num-labs" class="form-control" min="0" max="150" value="42">
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="nv-num-procedures">Non-Lab Procedures</label>
+                  <input type="number" id="nv-num-procedures" class="form-control" min="0" max="10" value="1">
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="nv-num-meds">Distinct Medications</label>
+                  <input type="number" id="nv-num-meds" class="form-control" min="0" max="90" value="14">
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="nv-diag-1">Primary Diagnosis (ICD-9)</label>
+                  <input type="text" id="nv-diag-1" class="form-control" value="250" placeholder="e.g. 250, 428, 414">
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="nv-diag-2">Secondary Diagnosis (ICD-9)</label>
+                  <input type="text" id="nv-diag-2" class="form-control" placeholder="e.g. 401 (optional)">
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="nv-diag-3">Additional Diagnosis (ICD-9)</label>
+                  <input type="text" id="nv-diag-3" class="form-control" placeholder="e.g. 272 (optional)">
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="nv-max-glu">Max Glucose Serum</label>
+                  <select id="nv-max-glu" class="form-control">
+                    <option value="None" selected>None (Not Tested)</option>
+                    <option value="Norm">Norm</option>
+                    <option value=">200">&gt;200</option>
+                    <option value=">300">&gt;300</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="nv-a1c">HbA1c Result</label>
+                  <select id="nv-a1c" class="form-control">
+                    <option value="None" selected>None (Not Tested)</option>
+                    <option value="Norm">Norm</option>
+                    <option value=">7">&gt;7</option>
+                    <option value=">8">&gt;8</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            <!-- Section 4: Diabetes Medication Details & Treatment -->
+            <div class="modal-form-section">
+              <h3 class="modal-section-heading">Diabetes Medication Details &amp; Treatment</h3>
+              <div class="modal-form-grid modal-form-grid-3">
+                <div class="form-group">
+                  <label class="form-label" for="nv-diabetes-med">Diabetes Med Prescribed</label>
+                  <select id="nv-diabetes-med" class="form-control">
+                    <option value="Yes" selected>Yes</option>
+                    <option value="No">No</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="nv-change">Medication Change</label>
+                  <select id="nv-change" class="form-control">
+                    <option value="No" selected>No</option>
+                    <option value="Ch">Ch (Changed)</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="nv-insulin">Insulin</label>
+                  <select id="nv-insulin" class="form-control">
+                    <option value="No" selected>No</option>
+                    <option value="Steady">Steady</option>
+                    <option value="Up">Up</option>
+                    <option value="Down">Down</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="nv-metformin">Metformin</label>
+                  <select id="nv-metformin" class="form-control">
+                    <option value="No" selected>No</option>
+                    <option value="Steady">Steady</option>
+                    <option value="Up">Up</option>
+                    <option value="Down">Down</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="nv-repaglinide">Repaglinide</label>
+                  <select id="nv-repaglinide" class="form-control nv-extra-med" data-med="repaglinide">
+                    <option value="No" selected>No</option>
+                    <option value="Steady">Steady</option>
+                    <option value="Up">Up</option>
+                    <option value="Down">Down</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="nv-nateglinide">Nateglinide</label>
+                  <select id="nv-nateglinide" class="form-control nv-extra-med" data-med="nateglinide">
+                    <option value="No" selected>No</option>
+                    <option value="Steady">Steady</option>
+                    <option value="Up">Up</option>
+                    <option value="Down">Down</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="nv-chlorpropamide">Chlorpropamide</label>
+                  <select id="nv-chlorpropamide" class="form-control nv-extra-med" data-med="chlorpropamide">
+                    <option value="No" selected>No</option>
+                    <option value="Steady">Steady</option>
+                    <option value="Up">Up</option>
+                    <option value="Down">Down</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="nv-glimepiride">Glimepiride</label>
+                  <select id="nv-glimepiride" class="form-control">
+                    <option value="No" selected>No</option>
+                    <option value="Steady">Steady</option>
+                    <option value="Up">Up</option>
+                    <option value="Down">Down</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="nv-glipizide">Glipizide</label>
+                  <select id="nv-glipizide" class="form-control">
+                    <option value="No" selected>No</option>
+                    <option value="Steady">Steady</option>
+                    <option value="Up">Up</option>
+                    <option value="Down">Down</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="nv-glyburide">Glyburide</label>
+                  <select id="nv-glyburide" class="form-control">
+                    <option value="No" selected>No</option>
+                    <option value="Steady">Steady</option>
+                    <option value="Up">Up</option>
+                    <option value="Down">Down</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="nv-pioglitazone">Pioglitazone</label>
+                  <select id="nv-pioglitazone" class="form-control">
+                    <option value="No" selected>No</option>
+                    <option value="Steady">Steady</option>
+                    <option value="Up">Up</option>
+                    <option value="Down">Down</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="nv-rosiglitazone">Rosiglitazone</label>
+                  <select id="nv-rosiglitazone" class="form-control">
+                    <option value="No" selected>No</option>
+                    <option value="Steady">Steady</option>
+                    <option value="Up">Up</option>
+                    <option value="Down">Down</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="nv-acarbose">Acarbose</label>
+                  <select id="nv-acarbose" class="form-control nv-extra-med" data-med="acarbose">
+                    <option value="No" selected>No</option>
+                    <option value="Steady">Steady</option>
+                    <option value="Up">Up</option>
+                    <option value="Down">Down</option>
+                  </select>
+                </div>
+              </div>
+
+              <details class="mt-3 additional-meds-details">
+                <summary class="text-xs font-semibold text-teal cursor-pointer">Additional Diabetic Medications (Optional)</summary>
+                <div class="modal-form-grid modal-form-grid-3 mt-3">
+                  <div class="form-group">
+                    <label class="form-label" for="nv-acetohexamide">Acetohexamide</label>
+                    <select id="nv-acetohexamide" class="form-control nv-extra-med" data-med="acetohexamide">
+                      <option value="No" selected>No</option>
+                      <option value="Steady">Steady</option>
+                      <option value="Up">Up</option>
+                      <option value="Down">Down</option>
+                    </select>
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label" for="nv-tolbutamide">Tolbutamide</label>
+                    <select id="nv-tolbutamide" class="form-control nv-extra-med" data-med="tolbutamide">
+                      <option value="No" selected>No</option>
+                      <option value="Steady">Steady</option>
+                      <option value="Up">Up</option>
+                      <option value="Down">Down</option>
+                    </select>
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label" for="nv-miglitol">Miglitol</label>
+                    <select id="nv-miglitol" class="form-control nv-extra-med" data-med="miglitol">
+                      <option value="No" selected>No</option>
+                      <option value="Steady">Steady</option>
+                      <option value="Up">Up</option>
+                      <option value="Down">Down</option>
+                    </select>
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label" for="nv-troglitazone">Troglitazone</label>
+                    <select id="nv-troglitazone" class="form-control nv-extra-med" data-med="troglitazone">
+                      <option value="No" selected>No</option>
+                      <option value="Steady">Steady</option>
+                      <option value="Up">Up</option>
+                      <option value="Down">Down</option>
+                    </select>
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label" for="nv-tolazamide">Tolazamide</label>
+                    <select id="nv-tolazamide" class="form-control nv-extra-med" data-med="tolazamide">
+                      <option value="No" selected>No</option>
+                      <option value="Steady">Steady</option>
+                      <option value="Up">Up</option>
+                      <option value="Down">Down</option>
+                    </select>
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label" for="nv-glyburide-metformin">Glyburide-Metformin</label>
+                    <select id="nv-glyburide-metformin" class="form-control nv-extra-med" data-med="glyburide-metformin">
+                      <option value="No" selected>No</option>
+                      <option value="Steady">Steady</option>
+                      <option value="Up">Up</option>
+                      <option value="Down">Down</option>
+                    </select>
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label" for="nv-glipizide-metformin">Glipizide-Metformin</label>
+                    <select id="nv-glipizide-metformin" class="form-control nv-extra-med" data-med="glipizide-metformin">
+                      <option value="No" selected>No</option>
+                      <option value="Steady">Steady</option>
+                      <option value="Up">Up</option>
+                      <option value="Down">Down</option>
+                    </select>
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label" for="nv-metformin-rosiglitazone">Metformin-Rosiglitazone</label>
+                    <select id="nv-metformin-rosiglitazone" class="form-control nv-extra-med" data-med="metformin-rosiglitazone">
+                      <option value="No" selected>No</option>
+                      <option value="Steady">Steady</option>
+                      <option value="Up">Up</option>
+                      <option value="Down">Down</option>
+                    </select>
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label" for="nv-metformin-pioglitazone">Metformin-Pioglitazone</label>
+                    <select id="nv-metformin-pioglitazone" class="form-control nv-extra-med" data-med="metformin-pioglitazone">
+                      <option value="No" selected>No</option>
+                      <option value="Steady">Steady</option>
+                      <option value="Up">Up</option>
+                      <option value="Down">Down</option>
+                    </select>
+                  </div>
+                </div>
+              </details>
+            </div>
+          </div>
+        </div>
+
+        <div class="cava-modal-footer">
+          <button type="button" class="btn btn-secondary btn-sm" onclick="CavaApp.closeAddVisitModal()">Cancel</button>
+          <div class="flex items-center gap-2">
+            <button type="submit" id="btn-save-visit-only" class="btn btn-secondary btn-sm" disabled>Save New Visit</button>
+            <button type="button" id="btn-save-visit-and-predict" class="btn btn-teal btn-sm" disabled onclick="CavaApp.handleSaveNewVisit(event, true)">Save &amp; Evaluate Risk &rarr;</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ========================================================================
        APPLICATION FOOTER
        ======================================================================== -->
   <footer class="app-footer">
@@ -1316,6 +2099,6 @@
     </div>
   </footer>
 
-  <script src="app.js"></script>
+  <script src="app.js?v=20261204"></script>
 </body>
 </html>

@@ -25,10 +25,19 @@ const CONFIG = {
    */
   getApiBaseUrl() {
     const hostname = window.location.hostname;
+    const port = window.location.port;
+    const protocol = window.location.protocol;
+
     if (hostname === "localhost" || hostname === "127.0.0.1" || hostname === "") {
       return "http://127.0.0.1:8000";
     }
-    return "https://hospital-readmission-pred.onrender.com";
+    if (port === "3000" || port === "5500") {
+      return `${protocol}//${hostname}:8000`;
+    }
+    if (hostname.endsWith(".onrender.com") && hostname !== "hospital-readmission-pred.onrender.com") {
+      return "https://hospital-readmission-pred.onrender.com";
+    }
+    return window.location.origin;
   }
 };
 
@@ -188,6 +197,54 @@ const ApiService = {
     return this.request(`/recommendations/${parseInt(patientId, 10)}`, {
       method: "GET"
     });
+  },
+
+  /**
+   * POST /patients — Registers a new patient record in SQLite for cross-device retrieval & prediction
+   */
+  async createPatient(payload) {
+    return this.request("/patients", {
+      method: "POST",
+      body: JSON.stringify(payload)
+    });
+  },
+
+  /**
+   * GET /patients — Retrieves newly registered patients stored in TiDB Cloud
+   */
+  async getSavedPatients(limit = 50) {
+    return this.request(`/patients?limit=${limit}`, { method: "GET" });
+  },
+
+  /**
+   * GET /patients/{patientId} — Retrieves a patient's latest or specific encounter without running prediction
+   */
+  async getPatient(patientId, encounterId = null) {
+    const pid = parseInt(patientId, 10);
+    let endpoint = `/patients/${pid}`;
+    if (encounterId) {
+      endpoint += `?encounter_id=${parseInt(encounterId, 10)}`;
+    }
+    return this.request(endpoint, { method: "GET" });
+  },
+
+  /**
+   * GET /patients/{patientId}/visits — Retrieves all saved visits for a patient, newest first
+   */
+  async getPatientVisits(patientId, limit = 100) {
+    return this.request(`/patients/${parseInt(patientId, 10)}/visits?limit=${limit}`, {
+      method: "GET"
+    });
+  },
+
+  /**
+   * POST /patients/{patientId}/visits — Registers a new encounter snapshot for an existing patient
+   */
+  async createPatientVisit(patientId, payload) {
+    return this.request(`/patients/${parseInt(patientId, 10)}/visits`, {
+      method: "POST",
+      body: JSON.stringify(payload)
+    });
   }
 };
 
@@ -308,6 +365,9 @@ const UI = {
 const CavaApp = {
   currentTab: "overview",
   activePatientData: null,
+  activePatientVisits: [],
+  activeVisitEncounterId: null,
+  loadedVisitPatient: null,
   activeFilterCategory: "all",
   activeSearchKeyword: "",
   auditRecords: [],
@@ -323,8 +383,9 @@ const CavaApp = {
     // 3. Initialize Simulator with default values
     this.updateSimulator();
 
-    // 4. Load initial SQLite audit trail stats
+    // 4. Load initial SQLite audit trail stats & saved custom patients
     this.refreshAuditTrail(false);
+    this.refreshSavedPatients(false);
 
     // 5. Check if URL specifies a tab or patient
     const urlParams = new URLSearchParams(window.location.search);
@@ -384,6 +445,8 @@ const CavaApp = {
     // Specific on-switch triggers
     if (tabId === "audit") {
       this.refreshAuditTrail();
+    } else if (tabId === "doctor") {
+      this.refreshSavedPatients(false);
     }
 
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -431,9 +494,53 @@ const CavaApp = {
         }
       });
     }
+
+    // Add Patient Modal backdrop & Escape key close
+    const addModal = document.getElementById("add-patient-modal");
+    if (addModal) {
+      addModal.addEventListener("click", (e) => {
+        if (e.target === addModal) this.closeAddPatientModal();
+      });
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape" && !addModal.classList.contains("hidden")) {
+          this.closeAddPatientModal();
+        }
+      });
+    }
+
+    // Register New Visit Modal backdrop, Escape key, and Patient ID input listeners
+    const visitModal = document.getElementById("add-visit-modal");
+    if (visitModal) {
+      visitModal.addEventListener("click", (e) => {
+        if (e.target === visitModal) this.closeAddVisitModal();
+      });
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape" && !visitModal.classList.contains("hidden")) {
+          this.closeAddVisitModal();
+        }
+      });
+    }
+
+    const nvPatientIdInput = document.getElementById("nv-patient-id");
+    if (nvPatientIdInput) {
+      nvPatientIdInput.addEventListener("input", () => {
+        if (
+          this.loadedVisitPatient &&
+          String(this.loadedVisitPatient.patient_id) !== nvPatientIdInput.value.trim()
+        ) {
+          this.resetAddVisitStep2();
+        }
+      });
+      nvPatientIdInput.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          this.loadExistingPatientForVisit();
+        }
+      });
+    }
   },
 
-  async loadPatient(patientId) {
+  async loadPatient(patientId, encounterId = null) {
     this.switchTab("doctor");
 
     const searchInput = document.getElementById("search-patient-id");
@@ -448,8 +555,10 @@ const CavaApp = {
     if (contentEl) contentEl.classList.add("hidden");
 
     try {
-      const predResponse = await ApiService.predictReadmission(patientId);
+      const predResponse = await ApiService.predictReadmission(patientId, encounterId);
+      const selectedEncId = predResponse.patient_information?.encounter_id || encounterId || null;
       this.activePatientData = predResponse;
+      this.activeVisitEncounterId = selectedEncId;
 
       // 1. Render Prediction Result Card
       this.renderPredictionResult(predResponse);
@@ -457,10 +566,17 @@ const CavaApp = {
       // 2. Load Any Prior Recommendations for this Patient
       this.loadPatientRecommendations(predResponse.patient_id);
 
-      // 3. Render Patient Demographic & Admission Cards
+      // 3. Load and Render Visit History (for TiDB database patients)
+      await this.loadAndRenderVisitHistory(
+        predResponse.patient_id,
+        predResponse.patient_source,
+        selectedEncId
+      );
+
+      // 4. Render Patient Demographic & Admission Cards
       this.renderPatientDossier(predResponse);
 
-      // 4. Render 50 Clinical Dataset Fields
+      // 5. Render 50 Clinical Dataset Fields
       this.render50Fields(predResponse);
 
       if (loadingEl) loadingEl.classList.add("hidden");
@@ -472,7 +588,8 @@ const CavaApp = {
         }
       }
 
-      UI.toast("Patient File Loaded", `Successfully retrieved record for Patient #${patientId}`, "success");
+      const encSuffix = selectedEncId ? ` (Encounter #${selectedEncId})` : "";
+      UI.toast("Patient File Loaded", `Successfully evaluated Patient #${patientId}${encSuffix}`, "success");
 
       // Immediately refresh audit trail in background so new prediction appears with accurate IST timestamp
       this.refreshAuditTrail(false);
@@ -483,11 +600,651 @@ const CavaApp = {
         errorEl.innerHTML = `
           <strong>Notice:</strong> Unable to retrieve record: ${UI.escapeHtml(err.message)}
           <div class="mt-2 text-xs">
-            Verify that Patient ID exists in <code>diabetic_data.csv</code> (e.g. sample IDs <code>8222157</code>, <code>85504905</code>, <code>55629189</code>, or <code>86047875</code>).
+            Verify that Patient ID exists in <code>diabetic_data.csv</code> (e.g. <code>8222157</code>, <code>85504905</code>, <code>55629189</code>, <code>86047875</code>) or in the Saved Database Patients list.
           </div>
         `;
       }
       UI.toast("Patient Query Error", err.message, "error");
+    }
+  },
+
+  async viewPatientHistoryFromSearch() {
+    const searchInput = document.getElementById("search-patient-id");
+    const id = searchInput ? searchInput.value.trim() : "";
+    if (!id) {
+      UI.toast("Input Required", "Please enter a valid Patient ID.", "warning");
+      if (searchInput) searchInput.focus();
+      return;
+    }
+    await this.viewPatientEncounter(id, null, false, "history");
+  },
+
+  async viewPatientEncounter(patientId, encounterId = null, isNewlyCreatedVisit = false, scrollToTarget = "dossier") {
+    this.switchTab("doctor");
+
+    const searchInput = document.getElementById("search-patient-id");
+    if (searchInput) searchInput.value = patientId;
+
+    const loadingEl = document.getElementById("patient-loading");
+    const errorEl = document.getElementById("patient-error");
+    const contentEl = document.getElementById("patient-content");
+
+    if (loadingEl) loadingEl.classList.remove("hidden");
+    if (errorEl) errorEl.classList.add("hidden");
+    if (contentEl) contentEl.classList.add("hidden");
+
+    try {
+      const res = await ApiService.getPatient(patientId, encounterId);
+      const patient = res.patient;
+      if (!patient) {
+        throw new Error(`Patient ID ${patientId} could not be retrieved.`);
+      }
+
+      const clin = patient.clinical_data || {};
+      const selectedEncId = patient.encounter_id || encounterId;
+      const viewData = {
+        patient_id: patient.patient_id,
+        patient_name: patient.patient_name,
+        patient_source: patient.source,
+        patient_information: {
+          encounter_id: selectedEncId,
+          gender: clin.gender || "Unknown",
+          age: clin.age || "Unknown",
+          race: clin.race || "Unknown",
+          time_in_hospital: clin.time_in_hospital ?? 0
+        },
+        clinical_data: clin
+      };
+
+      this.activePatientData = viewData;
+      this.activeVisitEncounterId = selectedEncId;
+
+      this.renderEncounterPreviewCard(viewData, isNewlyCreatedVisit);
+      await this.loadAndRenderVisitHistory(patient.patient_id, patient.source, selectedEncId);
+      this.renderPatientDossier(viewData);
+      this.render50Fields(viewData);
+
+      if (loadingEl) loadingEl.classList.add("hidden");
+      if (contentEl) {
+        contentEl.classList.remove("hidden");
+        const targetId =
+          scrollToTarget === "history" && patient.source === "database"
+            ? "patient-visit-history-card"
+            : "patient-prediction-card";
+        const targetEl = document.getElementById(targetId);
+        if (targetEl) {
+          targetEl.scrollIntoView({ behavior: "smooth", block: "start" });
+        }
+      }
+
+      if (!isNewlyCreatedVisit) {
+        UI.toast(
+          "Encounter Loaded",
+          `Viewing Patient #${patient.patient_id} — Encounter #${selectedEncId}`,
+          "info"
+        );
+      }
+    } catch (err) {
+      if (loadingEl) loadingEl.classList.add("hidden");
+      if (errorEl) {
+        errorEl.classList.remove("hidden");
+        errorEl.innerHTML = `
+          <strong>Notice:</strong> Unable to retrieve patient history: ${UI.escapeHtml(err.message)}
+        `;
+      }
+      UI.toast("Patient Query Error", err.message, "error");
+    }
+  },
+
+  renderEncounterPreviewCard(viewData, isNewlyCreatedVisit = false) {
+    const container = document.getElementById("patient-prediction-card");
+    if (!container) return;
+
+    const info = viewData.patient_information || {};
+    const bannerHtml = isNewlyCreatedVisit
+      ? `
+        <div class="alert alert-success mb-4">
+          <strong>New Visit Registered:</strong> Encounter <strong>#${info.encounter_id}</strong> has been saved for Patient <strong>#${viewData.patient_id}</strong>${viewData.patient_name ? ` (${UI.escapeHtml(viewData.patient_name)})` : ""}. Previous encounters remain intact.
+        </div>
+      `
+      : "";
+
+    container.innerHTML = `
+      <div class="card mb-6 encounter-preview-card">
+        <div class="card-header">
+          <div>
+            <h3 class="card-title">
+              Selected Encounter Overview &bull; Patient #${viewData.patient_id}${viewData.patient_name ? ` (${UI.escapeHtml(viewData.patient_name)})` : ""}
+            </h3>
+            <div class="text-xs text-muted">
+              Viewing Encounter #${info.encounter_id} &bull; Stay: ${info.time_in_hospital} Day(s)
+              ${viewData.patient_source === "database" ? ' &bull; <span class="text-teal font-semibold">Saved Database Record</span>' : ""}
+            </div>
+          </div>
+          <span class="badge badge-neutral">Not Evaluated Yet</span>
+        </div>
+        <div class="card-body">
+          ${bannerHtml}
+          <div class="flex items-center justify-between flex-wrap gap-3">
+            <p class="text-sm text-secondary mb-0">
+              Clinical details and the 50-field dossier below reflect <strong>Encounter #${info.encounter_id}</strong>. Run the 44-feature ML pipeline to evaluate 30-day readmission risk for this specific encounter.
+            </p>
+            <button type="button" class="btn btn-teal btn-sm" onclick="CavaApp.loadPatient(${viewData.patient_id}, ${info.encounter_id})">
+              Evaluate Risk for Encounter #${info.encounter_id} &rarr;
+            </button>
+          </div>
+        </div>
+      </div>
+    `;
+  },
+
+  async loadAndRenderVisitHistory(patientId, patientSource, selectedEncounterId = null) {
+    const historyCard = document.getElementById("patient-visit-history-card");
+    const tbody = document.getElementById("visit-history-table-body");
+    const pidSpan = document.getElementById("visit-history-patient-id");
+    const countBadge = document.getElementById("visit-history-count-badge");
+
+    if (!historyCard || !tbody) return;
+
+    if (patientSource !== "database") {
+      this.activePatientVisits = [];
+      historyCard.classList.add("hidden");
+      tbody.innerHTML = "";
+      return;
+    }
+
+    try {
+      const data = await ApiService.getPatientVisits(patientId, 100);
+      const visits = data.visits || [];
+      this.activePatientVisits = visits;
+
+      if (visits.length === 0) {
+        historyCard.classList.add("hidden");
+        tbody.innerHTML = "";
+        return;
+      }
+
+      if (pidSpan) pidSpan.textContent = patientId;
+      if (countBadge) {
+        countBadge.textContent = `${visits.length} ${visits.length === 1 ? "Visit" : "Visits"}`;
+      }
+
+      tbody.innerHTML = visits.map((v, idx) => {
+        const clin = v.clinical_data || {};
+        const isLatest = idx === 0;
+        const isSelected =
+          selectedEncounterId !== null &&
+          Number(v.encounter_id) === Number(selectedEncounterId);
+        const stayDays = clin.time_in_hospital ?? "-";
+        const diag1 = clin.diag_1 || "-";
+        const recordedIst = v.created_at_ist || v.created_at || "-";
+
+        return `
+          <tr class="${isSelected ? "visit-row-selected" : ""}" onclick="CavaApp.viewPatientEncounter(${v.patient_id}, ${v.encounter_id})" title="Click to inspect Encounter #${v.encounter_id}">
+            <td>
+              <strong class="pred-id-mono">#${v.encounter_id}</strong>
+              ${isSelected ? '<span class="badge badge-teal text-xs ml-1">Viewing</span>' : ""}
+            </td>
+            <td><strong>${UI.escapeHtml(stayDays)} ${Number(stayDays) === 1 ? "day" : "days"}</strong></td>
+            <td><code>ICD-9: ${UI.escapeHtml(diag1)}</code></td>
+            <td><span class="audit-timestamp-text">${UI.escapeHtml(recordedIst)}</span></td>
+            <td>
+              <span class="badge ${isLatest ? "badge-low-subtle" : "badge-neutral"}">
+                ${isLatest ? "Latest Visit" : "Previous Visit"}
+              </span>
+            </td>
+            <td>
+              <div class="flex items-center justify-end gap-2">
+                <button type="button" class="btn btn-secondary btn-xs" onclick="event.stopPropagation(); CavaApp.viewPatientEncounter(${v.patient_id}, ${v.encounter_id})">
+                  View Details
+                </button>
+                <button type="button" class="btn btn-teal btn-xs" onclick="event.stopPropagation(); CavaApp.loadPatient(${v.patient_id}, ${v.encounter_id})">
+                  Evaluate Risk &rarr;
+                </button>
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join("");
+
+      historyCard.classList.remove("hidden");
+    } catch (err) {
+      this.activePatientVisits = [];
+      historyCard.classList.add("hidden");
+    }
+  },
+
+  async refreshSavedPatients(showToast = false) {
+    const chipsContainer = document.getElementById("saved-patients-chips");
+    const countBadge = document.getElementById("saved-patients-count");
+    if (!chipsContainer) return;
+
+    try {
+      const data = await ApiService.getSavedPatients(50);
+      const patients = data.patients || [];
+
+      if (countBadge) {
+        countBadge.textContent = `${patients.length} Saved`;
+      }
+
+      if (patients.length === 0) {
+        chipsContainer.innerHTML = `<span class="text-xs text-muted">No custom patients saved yet. Click &ldquo;+ Register New Patient&rdquo; to register one.</span>`;
+      } else {
+        chipsContainer.innerHTML = patients.map(p => {
+          const nameLabel = p.patient_name ? `${UI.escapeHtml(p.patient_name)} &bull; ` : "";
+          const encLabel = p.encounter_id ? ` &bull; Enc #${p.encounter_id}` : "";
+          return `
+            <button type="button" class="sample-chip saved-patient-chip" onclick="CavaApp.loadPatient(${p.patient_id})" title="Retrieve latest visit from database &amp; predict readmission risk">
+              <span class="chip-id">#${p.patient_id}</span>
+              <span class="chip-meta">${nameLabel}${UI.escapeHtml(p.gender || "-")} &bull; Stay ${p.time_in_hospital}d &bull; Age ${UI.escapeHtml(p.age || "-")}${encLabel}</span>
+            </button>
+          `;
+        }).join("");
+      }
+
+      if (showToast) {
+        UI.toast("Patients Synced", `Loaded ${patients.length} saved patient(s) from database.`, "info");
+      }
+    } catch (err) {
+      if (showToast) {
+        UI.toast("Sync Failed", err.message || "Could not load saved patients from database.", "error");
+      }
+    }
+  },
+
+  openAddPatientModal() {
+    const modal = document.getElementById("add-patient-modal");
+    const errorBox = document.getElementById("add-patient-error");
+    if (errorBox) {
+      errorBox.classList.add("hidden");
+      errorBox.textContent = "";
+    }
+    if (modal) {
+      modal.classList.remove("hidden");
+      const firstInput = document.getElementById("np-patient-name");
+      if (firstInput) firstInput.focus();
+    }
+  },
+
+  closeAddPatientModal() {
+    const modal = document.getElementById("add-patient-modal");
+    if (modal) modal.classList.add("hidden");
+  },
+
+  openAddVisitModal(prefillPatientId = null) {
+    const modal = document.getElementById("add-visit-modal");
+    const form = document.getElementById("add-visit-form");
+    const errorBox = document.getElementById("add-visit-error");
+
+    if (form) form.reset();
+    if (errorBox) {
+      errorBox.classList.add("hidden");
+      errorBox.textContent = "";
+    }
+
+    this.resetAddVisitStep2();
+
+    if (modal) {
+      modal.classList.remove("hidden");
+      const pidInput = document.getElementById("nv-patient-id");
+      if (prefillPatientId && pidInput) {
+        pidInput.value = prefillPatientId;
+        this.loadExistingPatientForVisit();
+      } else if (pidInput) {
+        pidInput.focus();
+      }
+    }
+  },
+
+  openAddVisitModalForActivePatient() {
+    const pid =
+      this.activePatientData?.patient_source === "database"
+        ? this.activePatientData.patient_id
+        : null;
+    this.openAddVisitModal(pid);
+  },
+
+  closeAddVisitModal() {
+    const modal = document.getElementById("add-visit-modal");
+    if (modal) modal.classList.add("hidden");
+  },
+
+  resetAddVisitStep2() {
+    this.loadedVisitPatient = null;
+    const demoPanel = document.getElementById("nv-patient-demographics");
+    const encounterStep = document.getElementById("nv-encounter-step");
+    const btnSaveOnly = document.getElementById("btn-save-visit-only");
+    const btnSavePredict = document.getElementById("btn-save-visit-and-predict");
+
+    if (demoPanel) demoPanel.classList.add("hidden");
+    if (encounterStep) encounterStep.classList.add("hidden");
+    if (btnSaveOnly) btnSaveOnly.disabled = true;
+    if (btnSavePredict) btnSavePredict.disabled = true;
+  },
+
+  async loadExistingPatientForVisit() {
+    const pidInput = document.getElementById("nv-patient-id");
+    const errorBox = document.getElementById("add-visit-error");
+    const loadBtn = document.getElementById("btn-load-existing-patient");
+    const demoPanel = document.getElementById("nv-patient-demographics");
+    const encounterStep = document.getElementById("nv-encounter-step");
+    const btnSaveOnly = document.getElementById("btn-save-visit-only");
+    const btnSavePredict = document.getElementById("btn-save-visit-and-predict");
+
+    if (errorBox) {
+      errorBox.classList.add("hidden");
+      errorBox.textContent = "";
+    }
+
+    const rawPid = pidInput ? pidInput.value.trim() : "";
+    const pid = parseInt(rawPid, 10);
+
+    if (!rawPid || isNaN(pid) || pid <= 0) {
+      this.resetAddVisitStep2();
+      if (errorBox) {
+        errorBox.textContent = "Please enter a valid positive Patient ID.";
+        errorBox.classList.remove("hidden");
+      }
+      if (pidInput) pidInput.focus();
+      return;
+    }
+
+    if (loadBtn) {
+      loadBtn.disabled = true;
+      loadBtn.textContent = "Loading...";
+    }
+
+    try {
+      const patientRes = await ApiService.getPatient(pid);
+      const patient = patientRes.patient;
+
+      if (!patient || patient.source !== "database") {
+        this.resetAddVisitStep2();
+        const msg =
+          patient && patient.source === "dataset"
+            ? `Patient ID #${pid} is a historical CSV dataset record and is not registered in TiDB Cloud. Register the patient first using "Register New Patient".`
+            : `Patient ID #${pid} was not found in TiDB Cloud. Register the patient first using "Register New Patient".`;
+        if (errorBox) {
+          errorBox.textContent = msg;
+          errorBox.classList.remove("hidden");
+        }
+        return;
+      }
+
+      let visits = [];
+      try {
+        const visitsRes = await ApiService.getPatientVisits(pid, 100);
+        visits = visitsRes.visits || [];
+      } catch (_) {
+        visits = [];
+      }
+
+      const clin = patient.clinical_data || {};
+      const maxEncounter = visits.reduce(
+        (maxVal, v) => Math.max(maxVal, Number(v.encounter_id) || 0),
+        Number(patient.encounter_id) || 0
+      );
+      const nextEncounterPreview = maxEncounter > 0 ? maxEncounter + 1 : pid * 10 + 1;
+
+      this.loadedVisitPatient = patient;
+
+      const setVal = (id, val) => {
+        const el = document.getElementById(id);
+        if (el) el.value = val;
+      };
+
+      setVal("nv-patient-name", patient.patient_name || "Not Specified");
+      setVal("nv-gender", clin.gender || "Unknown");
+      setVal("nv-age", clin.age || "Unknown");
+      setVal("nv-race", clin.race || "Caucasian");
+      setVal("nv-weight", clin.weight || "Not Recorded");
+      setVal("nv-next-encounter-id", `#${nextEncounterPreview} (Auto-generated)`);
+
+      const visitsBadge = document.getElementById("nv-existing-visits-badge");
+      if (visitsBadge) {
+        const count = visits.length || 1;
+        const latestEnc = visits[0]?.encounter_id || patient.encounter_id;
+        visitsBadge.textContent = `${count} ${count === 1 ? "Visit" : "Visits"} on File (Latest: #${latestEnc})`;
+      }
+
+      if (demoPanel) demoPanel.classList.remove("hidden");
+      if (encounterStep) encounterStep.classList.remove("hidden");
+      if (btnSaveOnly) btnSaveOnly.disabled = false;
+      if (btnSavePredict) btnSavePredict.disabled = false;
+
+      UI.toast(
+        "Patient Loaded",
+        `Loaded Patient #${pid}${patient.patient_name ? ` (${patient.patient_name})` : ""}. Ready to record Encounter #${nextEncounterPreview}.`,
+        "success"
+      );
+    } catch (err) {
+      this.resetAddVisitStep2();
+      if (errorBox) {
+        errorBox.textContent =
+          err.status === 404
+            ? `Patient ID #${pid} does not exist in TiDB Cloud. Please register the patient first.`
+            : err.message || "Failed to retrieve patient record from database.";
+        errorBox.classList.remove("hidden");
+      }
+      UI.toast("Load Patient Failed", err.message || "Could not load patient.", "error");
+    } finally {
+      if (loadBtn) {
+        loadBtn.disabled = false;
+        loadBtn.textContent = "Load Patient";
+      }
+    }
+  },
+
+  async handleSaveNewVisit(event, predictImmediately = false) {
+    if (event) event.preventDefault();
+
+    const errorBox = document.getElementById("add-visit-error");
+    const btnSaveOnly = document.getElementById("btn-save-visit-only");
+    const btnSavePredict = document.getElementById("btn-save-visit-and-predict");
+
+    if (errorBox) {
+      errorBox.classList.add("hidden");
+      errorBox.textContent = "";
+    }
+
+    const rawPid = document.getElementById("nv-patient-id")?.value.trim();
+    const pid = parseInt(rawPid || "", 10);
+
+    if (
+      !this.loadedVisitPatient ||
+      isNaN(pid) ||
+      Number(this.loadedVisitPatient.patient_id) !== pid
+    ) {
+      if (errorBox) {
+        errorBox.textContent = "Please enter an existing Patient ID and click 'Load Patient' first.";
+        errorBox.classList.remove("hidden");
+      }
+      return;
+    }
+
+    const stayVal = parseInt(document.getElementById("nv-time-in-hospital")?.value, 10);
+    if (isNaN(stayVal) || stayVal < 1 || stayVal > 14) {
+      if (errorBox) {
+        errorBox.textContent = "Length of Stay must be between 1 and 14 days.";
+        errorBox.classList.remove("hidden");
+      }
+      return;
+    }
+
+    const loadedClin = this.loadedVisitPatient.clinical_data || {};
+    const extraMedOverrides = {};
+    document.querySelectorAll("#add-visit-modal .nv-extra-med").forEach((sel) => {
+      const medName = sel.dataset.med;
+      if (medName && sel.value) {
+        extraMedOverrides[medName] = sel.value;
+      }
+    });
+
+    const payload = {
+      patient_id: pid,
+      encounter_id: null,
+      patient_name: this.loadedVisitPatient.patient_name || null,
+      gender: loadedClin.gender || "Female",
+      age: loadedClin.age || "[50-60)",
+      race: loadedClin.race || "Caucasian",
+      weight: loadedClin.weight || "?",
+      time_in_hospital: stayVal,
+      admission_type_id: document.getElementById("nv-admission-type")?.value || "1",
+      discharge_disposition_id: document.getElementById("nv-discharge-disp")?.value || "1",
+      admission_source_id: document.getElementById("nv-admission-source")?.value || "7",
+      medical_specialty: document.getElementById("nv-medical-specialty")?.value || "InternalMedicine",
+      payer_code: document.getElementById("nv-payer-code")?.value.trim() || "?",
+      number_inpatient: parseInt(document.getElementById("nv-inpatient")?.value || "0", 10),
+      number_emergency: parseInt(document.getElementById("nv-emergency")?.value || "0", 10),
+      number_outpatient: parseInt(document.getElementById("nv-outpatient")?.value || "0", 10),
+      number_diagnoses: parseInt(document.getElementById("nv-num-diagnoses")?.value || "6", 10),
+      num_lab_procedures: parseInt(document.getElementById("nv-num-labs")?.value || "42", 10),
+      num_procedures: parseInt(document.getElementById("nv-num-procedures")?.value || "1", 10),
+      num_medications: parseInt(document.getElementById("nv-num-meds")?.value || "14", 10),
+      diag_1: document.getElementById("nv-diag-1")?.value.trim() || "250",
+      diag_2: document.getElementById("nv-diag-2")?.value.trim() || "?",
+      diag_3: document.getElementById("nv-diag-3")?.value.trim() || "?",
+      max_glu_serum: document.getElementById("nv-max-glu")?.value || "None",
+      A1Cresult: document.getElementById("nv-a1c")?.value || "None",
+      diabetesMed: document.getElementById("nv-diabetes-med")?.value || "Yes",
+      change: document.getElementById("nv-change")?.value || "No",
+      insulin: document.getElementById("nv-insulin")?.value || "No",
+      metformin: document.getElementById("nv-metformin")?.value || "No",
+      glipizide: document.getElementById("nv-glipizide")?.value || "No",
+      glyburide: document.getElementById("nv-glyburide")?.value || "No",
+      glimepiride: document.getElementById("nv-glimepiride")?.value || "No",
+      pioglitazone: document.getElementById("nv-pioglitazone")?.value || "No",
+      rosiglitazone: document.getElementById("nv-rosiglitazone")?.value || "No",
+      medications: extraMedOverrides
+    };
+
+    if (btnSaveOnly) btnSaveOnly.disabled = true;
+    if (btnSavePredict) btnSavePredict.disabled = true;
+
+    try {
+      const res = await ApiService.createPatientVisit(pid, payload);
+      const savedVisit = res.visit || {};
+      const savedPid = savedVisit.patient_id || pid;
+      const savedEncId = savedVisit.encounter_id;
+
+      UI.toast(
+        "New Visit Saved",
+        `Patient #${savedPid} — Encounter #${savedEncId} created in TiDB Cloud.`,
+        "success",
+        5500
+      );
+
+      document.getElementById("add-visit-form")?.reset();
+      this.resetAddVisitStep2();
+      this.closeAddVisitModal();
+      await this.refreshSavedPatients(false);
+
+      if (predictImmediately && savedPid && savedEncId) {
+        await this.loadPatient(savedPid, savedEncId);
+      } else if (savedPid && savedEncId) {
+        await this.viewPatientEncounter(savedPid, savedEncId, true, "prediction");
+      }
+    } catch (err) {
+      if (errorBox) {
+        errorBox.textContent = err.message || "Failed to save new visit in database.";
+        errorBox.classList.remove("hidden");
+      }
+      UI.toast("Save Visit Failed", err.message || "Error saving new visit.", "error");
+    } finally {
+      if (btnSaveOnly) btnSaveOnly.disabled = !this.loadedVisitPatient;
+      if (btnSavePredict) btnSavePredict.disabled = !this.loadedVisitPatient;
+    }
+  },
+
+  async handleSaveNewPatient(event, predictImmediately = true) {
+    if (event) event.preventDefault();
+
+    const errorBox = document.getElementById("add-patient-error");
+    const btnSaveOnly = document.getElementById("btn-save-patient-only");
+    const btnSavePredict = document.getElementById("btn-save-and-predict");
+
+    if (errorBox) {
+      errorBox.classList.add("hidden");
+      errorBox.textContent = "";
+    }
+
+    const rawId = document.getElementById("np-patient-id")?.value.trim();
+    const rawName = document.getElementById("np-patient-name")?.value.trim();
+    const stayVal = parseInt(document.getElementById("np-time-in-hospital")?.value, 10);
+
+    if (isNaN(stayVal) || stayVal < 1 || stayVal > 14) {
+      if (errorBox) {
+        errorBox.textContent = "Length of Stay must be between 1 and 14 days.";
+        errorBox.classList.remove("hidden");
+      }
+      return;
+    }
+
+    const payload = {
+      patient_id: rawId ? parseInt(rawId, 10) : null,
+      patient_name: rawName || null,
+      gender: document.getElementById("np-gender")?.value || "Female",
+      age: document.getElementById("np-age")?.value || "[50-60)",
+      race: document.getElementById("np-race")?.value || "Caucasian",
+      weight: document.getElementById("np-weight")?.value || "?",
+      time_in_hospital: stayVal,
+      admission_type_id: document.getElementById("np-admission-type")?.value || "1",
+      discharge_disposition_id: document.getElementById("np-discharge-disp")?.value || "1",
+      admission_source_id: document.getElementById("np-admission-source")?.value || "7",
+      medical_specialty: document.getElementById("np-medical-specialty")?.value || "InternalMedicine",
+      payer_code: document.getElementById("np-payer-code")?.value.trim() || "?",
+      number_inpatient: parseInt(document.getElementById("np-inpatient")?.value || "0", 10),
+      number_emergency: parseInt(document.getElementById("np-emergency")?.value || "0", 10),
+      number_outpatient: parseInt(document.getElementById("np-outpatient")?.value || "0", 10),
+      number_diagnoses: parseInt(document.getElementById("np-num-diagnoses")?.value || "6", 10),
+      num_lab_procedures: parseInt(document.getElementById("np-num-labs")?.value || "42", 10),
+      num_procedures: parseInt(document.getElementById("np-num-procedures")?.value || "1", 10),
+      num_medications: parseInt(document.getElementById("np-num-meds")?.value || "14", 10),
+      diag_1: document.getElementById("np-diag-1")?.value.trim() || "250",
+      diag_2: document.getElementById("np-diag-2")?.value.trim() || "?",
+      diag_3: document.getElementById("np-diag-3")?.value.trim() || "?",
+      max_glu_serum: document.getElementById("np-max-glu")?.value || "None",
+      A1Cresult: document.getElementById("np-a1c")?.value || "None",
+      diabetesMed: document.getElementById("np-diabetes-med")?.value || "Yes",
+      change: document.getElementById("np-change")?.value || "No",
+      insulin: document.getElementById("np-insulin")?.value || "No",
+      metformin: document.getElementById("np-metformin")?.value || "No",
+      glipizide: document.getElementById("np-glipizide")?.value || "No",
+      glyburide: document.getElementById("np-glyburide")?.value || "No",
+      glimepiride: document.getElementById("np-glimepiride")?.value || "No",
+      pioglitazone: document.getElementById("np-pioglitazone")?.value || "No",
+      rosiglitazone: document.getElementById("np-rosiglitazone")?.value || "No"
+    };
+
+    if (btnSaveOnly) btnSaveOnly.disabled = true;
+    if (btnSavePredict) btnSavePredict.disabled = true;
+
+    try {
+      const res = await ApiService.createPatient(payload);
+      const savedPid = res.patient?.patient_id;
+
+      UI.toast(
+        "Patient Saved to Database",
+        `Patient #${savedPid} is now saved in SQLite and accessible across devices.`,
+        "success"
+      );
+
+      document.getElementById("add-patient-form")?.reset();
+      this.closeAddPatientModal();
+      await this.refreshSavedPatients(false);
+
+      if (predictImmediately && savedPid) {
+        await this.loadPatient(savedPid);
+      }
+    } catch (err) {
+      if (errorBox) {
+        errorBox.textContent = err.message || "Failed to save patient in database.";
+        errorBox.classList.remove("hidden");
+      }
+      UI.toast("Save Patient Failed", err.message || "Error saving patient.", "error");
+    } finally {
+      if (btnSaveOnly) btnSaveOnly.disabled = false;
+      if (btnSavePredict) btnSavePredict.disabled = false;
     }
   },
 
@@ -511,8 +1268,11 @@ const CavaApp = {
                 : '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>'}
             </span>
             <div>
-              <h3 class="card-title">Readmission Risk Assessment &bull; Patient #${predData.patient_id}</h3>
-              <div class="text-xs text-muted">Evaluated Inpatient Encounter #${info.encounter_id}</div>
+              <h3 class="card-title">Readmission Risk Assessment &bull; Patient #${predData.patient_id}${predData.patient_name ? ` (${UI.escapeHtml(predData.patient_name)})` : ''}</h3>
+              <div class="text-xs text-muted">
+                Evaluated Inpatient Encounter #${info.encounter_id}
+                ${predData.patient_source === "database" ? ' &bull; <span class="text-teal font-semibold">Saved Database Record</span>' : ''}
+              </div>
             </div>
           </div>
           <span class="badge ${isHigh ? 'badge-high-subtle' : 'badge-low-subtle'}">
@@ -1207,9 +1967,10 @@ const CavaApp = {
         <tr>
           <td><strong class="pred-id-mono">${UI.escapeHtml(predId)}</strong></td>
           <td>
-            <a href="javascript:void(0)" class="patient-id-link" onclick="CavaApp.loadPatient(${r.patient_id})" title="Click to load Patient #${r.patient_id}">
+            <a href="javascript:void(0)" class="patient-id-link" onclick="CavaApp.loadPatient(${r.patient_id}, ${r.encounter_id || 'null'})" title="Click to evaluate Patient #${r.patient_id}${r.encounter_id ? ` (Encounter #${r.encounter_id})` : ''}">
               #${r.patient_id}
             </a>
+            ${r.encounter_id ? `<div class="text-xs text-muted">Enc #${r.encounter_id}</div>` : ''}
           </td>
           <td>
             <div class="flex items-center gap-2">
@@ -1229,7 +1990,7 @@ const CavaApp = {
             <span class="audit-timestamp-text">${UI.escapeHtml(istTime)}</span>
           </td>
           <td>
-            <button class="btn btn-secondary btn-sm" onclick="CavaApp.loadPatient(${r.patient_id})" title="Inspect full clinical dossier">
+            <button class="btn btn-secondary btn-sm" onclick="CavaApp.loadPatient(${r.patient_id}, ${r.encounter_id || 'null'})" title="Inspect full clinical dossier">
               Inspect &rarr;
             </button>
           </td>
