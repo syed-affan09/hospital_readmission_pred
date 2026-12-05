@@ -4,6 +4,7 @@ pandas
 numpy
 scikit-learn
 joblib
+pyarrow>=18.0.0
 mysql-connector-python
 PyMySQL
 python-dotenv
