@@ -7,16 +7,20 @@
    1. DESIGN TOKENS & CLINICAL PALETTE
    ------------------------------------------------------------------------------ */
 :root {
-  /* Brand Navy & Teal */
+  /* Brand Navy & Luminous Sky-Aqua Palette (Aura Clinical Theme) */
   --color-navy: #0f2744;            /* Primary Deep Navy */
   --color-navy-dark: #091728;
   --color-navy-surface: #162e4d;
 
-  --color-teal: #0d9488;            /* Medical Teal Accent */
-  --color-teal-hover: #0f766e;
-  --color-teal-light: #f0fdfa;
-  --color-teal-border: #ccfbf1;
-  --color-teal-dark: #115e59;
+  --color-teal: #0891b2;            /* Clinical Cyan-Aqua Accent */
+  --color-teal-hover: #0e7490;
+  --color-teal-light: #ecfeff;
+  --color-teal-border: #a5f3fc;
+  --color-teal-dark: #155e75;
+
+  --color-aqua: #38bdf8;            /* Luminous Sky-Aqua */
+  --color-aqua-glow: #67e8f9;
+  --color-aqua-soft: #e0f7ff;
 
   --color-primary: #0284c7;         /* Clinical Blue */
   --color-primary-hover: #0369a1;
@@ -33,24 +37,25 @@
   --color-warning-border: #fde68a;
   --color-warning-dark: #b45309;
 
-  --color-danger: #dc2626;          /* High Risk */
-  --color-danger-light: #fef2f2;
+  --color-danger: #e11d48;          /* High Risk Rose-Crimson */
+  --color-danger-light: #fff1f2;
   --color-danger-border: #fecdd3;
-  --color-danger-dark: #b91c1c;
+  --color-danger-dark: #be123c;
 
   /* Surfaces & Backgrounds */
-  --color-bg: #f8fafc;              /* Slate 50 (Clean light-grey background) */
-  --color-surface: #ffffff;         /* Pure White Surface */
-  --color-surface-alt: #f1f5f9;     /* Slate 100 */
-  --color-border: #e2e8f0;          /* Slate 200 */
-  --color-border-dark: #cbd5e1;     /* Slate 300 */
+  --color-bg: #e7f6fd;              /* Ice-Sky Canvas */
+  --color-surface: rgba(255, 255, 255, 0.9);
+  --color-surface-solid: #ffffff;
+  --color-surface-alt: #f0f9ff;
+  --color-border: #d4ecf7;          /* Soft Ice-Blue Border */
+  --color-border-dark: #bae6fd;
 
   /* Typography */
-  --color-text-main: #0f172a;       /* Slate 900 (High contrast heading/text) */
-  --color-text-secondary: #334155;  /* Slate 700 (Readable body text) */
-  --color-text-muted: #64748b;      /* Slate 500 (Captions & metadata) */
+  --color-text-main: #0f2744;       /* Deep Clinical Navy */
+  --color-text-secondary: #334155;  /* Slate 700 */
+  --color-text-muted: #64748b;      /* Slate 500 */
 
-  --font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-family-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
 
   --font-size-xs: 0.75rem;          /* 12px */
@@ -66,21 +71,22 @@
   --font-weight-bold: 700;
 
   /* Radii & Shadows */
-  --radius-xs: 4px;
-  --radius-sm: 6px;
-  --radius-md: 8px;
-  --radius-lg: 10px;
-  --radius-xl: 12px;
+  --radius-xs: 6px;
+  --radius-sm: 8px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 18px;
+  --radius-2xl: 22px;
   --radius-full: 9999px;
 
-  --shadow-xs: 0 1px 2px 0 rgba(15, 23, 42, 0.04);
-  --shadow-sm: 0 1px 3px 0 rgba(15, 23, 42, 0.05), 0 1px 2px -1px rgba(15, 23, 42, 0.04);
-  --shadow-md: 0 4px 6px -1px rgba(15, 23, 42, 0.06), 0 2px 4px -2px rgba(15, 23, 42, 0.03);
+  --shadow-xs: 0 1px 3px 0 rgba(14, 116, 144, 0.06);
+  --shadow-sm: 0 4px 16px -4px rgba(14, 116, 144, 0.09), 0 1px 3px rgba(15, 39, 68, 0.04);
+  --shadow-md: 0 12px 30px -8px rgba(14, 165, 233, 0.16), 0 4px 10px -2px rgba(15, 39, 68, 0.05);
 
-  --transition-fast: 150ms ease;
-  --transition-normal: 200ms ease;
+  --transition-fast: 160ms ease;
+  --transition-normal: 220ms ease;
 
-  --container-max-width: 1200px;
+  --container-max-width: 1280px;
 }
 
 /* ------------------------------------------------------------------------------
@@ -1812,11 +1818,14 @@ a:hover {
 }
 
 .btn-teal {
-  background-color: var(--color-teal);
+  background: linear-gradient(135deg, #06b6d4 0%, #0284c7 100%);
   color: #ffffff;
+  box-shadow: 0 4px 12px -2px rgba(6, 182, 212, 0.35);
 }
 .btn-teal:hover {
-  background-color: var(--color-teal-hover);
+  background: linear-gradient(135deg, #0891b2 0%, #0369a1 100%);
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px -2px rgba(6, 182, 212, 0.45);
 }
 
 .btn-secondary {
@@ -1906,6 +1915,24 @@ a:hover {
   background-color: var(--color-teal-light);
   border: 1px solid var(--color-teal-border);
   color: var(--color-teal-dark);
+}
+
+.badge-success {
+  background-color: var(--color-success-light);
+  border: 1px solid var(--color-success-border);
+  color: var(--color-success-dark);
+}
+
+.badge-danger {
+  background-color: var(--color-danger-light);
+  border: 1px solid var(--color-danger-border);
+  color: var(--color-danger-dark);
+}
+
+.badge-warning {
+  background-color: var(--color-warning-light);
+  border: 1px solid var(--color-warning-border);
+  color: var(--color-warning-dark);
 }
 
 .status-dot-indicator {
@@ -2857,4 +2884,860 @@ a:hover {
   font-size: 0.76rem;
   color: var(--color-text-muted);
   font-style: italic;
+}
+
+
+/* ==============================================================================
+   17. AURA SKY-AQUA INTERNAL DASHBOARD LAYOUT & COMPONENTS
+   ============================================================================== */
+.dashboard-view {
+  min-height: 100vh;
+  background:
+    radial-gradient(circle at 12% 14%, rgba(103, 232, 249, 0.42) 0%, transparent 42%),
+    radial-gradient(circle at 88% 18%, rgba(56, 189, 248, 0.3) 0%, transparent 40%),
+    radial-gradient(circle at 75% 88%, rgba(165, 243, 252, 0.35) 0%, transparent 45%),
+    linear-gradient(135deg, #dcf4fc 0%, #ebf9fe 48%, #dff3fc 100%);
+  padding: 1.15rem;
+  display: flex;
+  flex-direction: column;
+}
+
+.aura-app-frame {
+  width: 100%;
+  max-width: 1440px;
+  margin: 0 auto;
+  min-height: calc(100vh - 2.3rem);
+  display: grid;
+  grid-template-columns: 262px minmax(0, 1fr);
+  background: rgba(255, 255, 255, 0.62);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid rgba(255, 255, 255, 0.92);
+  border-radius: 26px;
+  box-shadow:
+    0 24px 60px -18px rgba(14, 116, 144, 0.18),
+    0 4px 16px rgba(15, 39, 68, 0.04);
+  overflow: hidden;
+  position: relative;
+}
+
+/* --- Left Sidebar --- */
+.aura-sidebar {
+  background: rgba(255, 255, 255, 0.78);
+  border-right: 1px solid rgba(186, 230, 253, 0.65);
+  padding: 1.5rem 1.15rem 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.4rem;
+  z-index: 30;
+}
+
+.aura-sidebar-brand {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0 0.35rem;
+}
+
+.aura-sidebar-close-btn {
+  display: none;
+  background: #f0f9ff;
+  border: 1px solid #bae6fd;
+  color: var(--color-navy);
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  font-size: 1.35rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.aura-nav-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.aura-nav-group-label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #7c93aa;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  padding: 0 0.75rem;
+  margin-bottom: 0.15rem;
+}
+
+.aura-nav-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.aura-nav-item,
+.aura-sidebar .nav-tab-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.75rem;
+  padding: 0.72rem 0.9rem;
+  border-radius: 13px;
+  border: 1px solid transparent;
+  border-bottom: 1px solid transparent;
+  background: transparent;
+  color: #475569;
+  font-family: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+  transition: all 180ms ease;
+  flex: 0 0 auto;
+}
+
+.aura-nav-item:hover,
+.aura-sidebar .nav-tab-btn:hover {
+  background: rgba(224, 247, 255, 0.75);
+  color: var(--color-navy);
+  transform: translateX(2px);
+}
+
+.aura-sidebar .nav-tab-btn.active {
+  background: linear-gradient(95deg, #6ce4fa 0%, #aef2ff 100%);
+  border-color: rgba(56, 189, 248, 0.45);
+  color: var(--color-navy);
+  font-weight: 700;
+  box-shadow: 0 8px 20px -6px rgba(6, 182, 212, 0.42);
+}
+
+.aura-nav-icon,
+.aura-sidebar .nav-tab-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #64748b;
+  flex-shrink: 0;
+}
+
+.aura-sidebar .nav-tab-btn.active .nav-tab-icon {
+  color: var(--color-navy);
+}
+
+.aura-action-item:hover .aura-nav-icon {
+  color: var(--color-teal);
+}
+
+.aura-nav-badge {
+  margin-left: auto;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: var(--radius-full);
+  background: #e0f2fe;
+  color: #0369a1;
+  font-size: 0.72rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.aura-sidebar .nav-tab-btn.active .aura-nav-badge {
+  background: rgba(255, 255, 255, 0.85);
+  color: var(--color-navy);
+}
+
+/* Sidebar Footer */
+.aura-sidebar-footer {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding-top: 1rem;
+  border-top: 1px solid rgba(186, 230, 253, 0.7);
+}
+
+.aura-status-pill {
+  width: 100%;
+  justify-content: center;
+  background: rgba(240, 249, 255, 0.9);
+  border-color: #bae6fd;
+  font-size: 0.76rem;
+  padding: 0.42rem 0.75rem;
+}
+
+.aura-doctor-card {
+  background: linear-gradient(145deg, #f5fbff 0%, #e8f7fe 100%);
+  border: 1px solid #ccebfb;
+  border-radius: 16px;
+  padding: 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.aura-doctor-card .doctor-user-pill {
+  background: transparent;
+  border: none;
+  padding: 0;
+  border-radius: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  width: 100%;
+}
+
+.aura-doctor-avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+  background: linear-gradient(135deg, #06b6d4 0%, #0284c7 100%);
+  color: #ffffff;
+  font-size: 0.78rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-shadow: 0 4px 10px -2px rgba(6, 182, 212, 0.35);
+}
+
+.aura-doctor-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.aura-doctor-name {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--color-navy);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.aura-doctor-role {
+  font-size: 0.7rem;
+  font-weight: 500;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.aura-logout-btn {
+  width: 100%;
+  justify-content: center;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.92);
+  border-color: #d4ecf7;
+  padding: 0.42rem 0.75rem;
+}
+
+/* --- Workspace Column & Topbar --- */
+.aura-workspace-column {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: linear-gradient(180deg, rgba(244, 251, 255, 0.55) 0%, rgba(235, 248, 255, 0.35) 100%);
+}
+
+.aura-topbar {
+  background: rgba(255, 255, 255, 0.68);
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid rgba(186, 230, 253, 0.65);
+  padding: 1rem 1.75rem;
+  box-shadow: none;
+  position: sticky;
+  top: 0;
+  z-index: 20;
+}
+
+.aura-topbar-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.aura-topbar-left {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+}
+
+.aura-mobile-menu-btn {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  border: 1px solid #bae6fd;
+  background: #ffffff;
+  color: var(--color-navy);
+  cursor: pointer;
+}
+
+.aura-page-title {
+  font-size: 1.45rem;
+  font-weight: 800;
+  color: var(--color-navy);
+  letter-spacing: -0.025em;
+  line-height: 1.15;
+}
+
+.aura-page-subtitle {
+  font-size: 0.78rem;
+  color: var(--color-text-muted);
+  margin-top: 2px;
+}
+
+.aura-topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+
+.aura-topbar-search {
+  position: relative;
+  width: 250px;
+}
+
+.aura-topbar-search-icon {
+  position: absolute;
+  left: 13px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: #64748b;
+  pointer-events: none;
+}
+
+.aura-topbar-search-input {
+  width: 100%;
+  height: 38px;
+  padding: 0 14px 0 38px;
+  border-radius: var(--radius-full);
+  border: 1px solid #ccebfb;
+  background: rgba(255, 255, 255, 0.92);
+  color: var(--color-navy);
+  font-family: inherit;
+  font-size: 0.82rem;
+  outline: none;
+  transition: border-color 160ms ease, box-shadow 160ms ease;
+}
+
+.aura-topbar-search-input:focus {
+  border-color: #06b6d4;
+  box-shadow: 0 0 0 3px rgba(6, 182, 212, 0.16);
+}
+
+.aura-pill-btn {
+  border-radius: var(--radius-full);
+  height: 36px;
+  padding: 0 0.95rem;
+}
+
+.aura-main-content {
+  padding: 1.5rem 1.75rem 2.5rem;
+  flex: 1;
+}
+
+.aura-content-container {
+  width: 100%;
+  max-width: 1180px;
+  margin: 0 auto;
+}
+
+/* --- Hero Row (Welcome Banner + 2 KPI Cards) --- */
+.aura-hero-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.85fr) minmax(240px, 0.85fr);
+  gap: 1.25rem;
+  align-items: stretch;
+}
+
+.aura-hero-banner {
+  position: relative;
+  border-radius: 22px;
+  background: linear-gradient(125deg, #21bfe8 0%, #5fdcf8 54%, #b3f1ff 100%);
+  border: 1px solid rgba(255, 255, 255, 0.78);
+  padding: 1.6rem 1.75rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  overflow: hidden;
+  box-shadow: 0 18px 36px -16px rgba(6, 182, 212, 0.45);
+}
+
+.aura-hero-banner::before {
+  content: "";
+  position: absolute;
+  top: -60px;
+  left: -40px;
+  width: 220px;
+  height: 220px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.35) 0%, transparent 70%);
+  pointer-events: none;
+}
+
+.aura-hero-content {
+  position: relative;
+  z-index: 2;
+  max-width: 460px;
+}
+
+.aura-welcome-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.32rem 0.85rem;
+  border-radius: var(--radius-full);
+  background: rgba(255, 255, 255, 0.34);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  color: #082f49;
+  font-size: 0.8rem;
+  font-weight: 700;
+  margin-bottom: 0.75rem;
+}
+
+.aura-hero-headline {
+  font-size: 1.85rem;
+  font-weight: 800;
+  color: #ffffff;
+  letter-spacing: -0.03em;
+  line-height: 1.12;
+  text-shadow: 0 2px 12px rgba(8, 145, 178, 0.25);
+  margin-bottom: 0.45rem;
+}
+
+.aura-hero-sub {
+  font-size: 0.88rem;
+  color: rgba(15, 39, 68, 0.82);
+  font-weight: 500;
+  line-height: 1.48;
+  margin-bottom: 1.15rem;
+}
+
+.aura-hero-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+
+.aura-hero-cta-primary {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.55rem 1.1rem;
+  border-radius: var(--radius-full);
+  border: none;
+  background: #ffffff;
+  color: #0f2744;
+  font-family: inherit;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 8px 18px -6px rgba(15, 39, 68, 0.22);
+  transition: transform 160ms ease, box-shadow 160ms ease;
+}
+
+.aura-hero-cta-primary:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 12px 22px -6px rgba(15, 39, 68, 0.28);
+}
+
+.aura-hero-cta-ghost {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.52rem 1rem;
+  border-radius: var(--radius-full);
+  border: 1px solid rgba(255, 255, 255, 0.75);
+  background: rgba(255, 255, 255, 0.24);
+  color: #082f49;
+  font-family: inherit;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 160ms ease;
+}
+
+.aura-hero-cta-ghost:hover {
+  background: rgba(255, 255, 255, 0.45);
+}
+
+.aura-hero-illustration {
+  position: relative;
+  z-index: 2;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.aura-hero-orb {
+  position: absolute;
+  width: 170px;
+  height: 170px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.65) 0%, rgba(255, 255, 255, 0) 72%);
+  z-index: -1;
+}
+
+/* KPI Stack */
+.aura-kpi-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.aura-kpi-card {
+  flex: 1;
+  background: rgba(255, 255, 255, 0.9);
+  border: 1px solid rgba(186, 230, 253, 0.85);
+  border-radius: 20px;
+  padding: 1rem 1.2rem;
+  display: flex;
+  align-items: center;
+  gap: 0.95rem;
+  box-shadow: var(--shadow-sm);
+  transition: transform 180ms ease, box-shadow 180ms ease;
+}
+
+.aura-kpi-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-md);
+}
+
+.aura-kpi-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.aura-kpi-icon-sky {
+  background: #e0f2fe;
+  color: #0284c7;
+}
+
+.aura-kpi-icon-cyan {
+  background: #cffafe;
+  color: #0891b2;
+}
+
+.aura-kpi-value {
+  font-size: 1.55rem;
+  font-weight: 800;
+  color: var(--color-navy);
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+}
+
+.aura-kpi-label {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--color-text-muted);
+  margin-top: 2px;
+}
+
+.aura-kpi-trend {
+  font-size: 0.74rem;
+  font-weight: 700;
+  margin-top: 4px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.aura-kpi-trend.trend-up {
+  color: #059669;
+}
+
+.aura-kpi-trend.trend-alert {
+  color: #0891b2;
+}
+
+/* --- Clinical Overview Charts Row --- */
+.aura-charts-grid {
+  display: grid;
+  grid-template-columns: minmax(270px, 0.9fr) minmax(0, 1.6fr);
+  gap: 1.25rem;
+}
+
+.aura-chart-card {
+  padding: 1.25rem 1.35rem;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.aura-chart-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.9rem;
+}
+
+.aura-chart-select {
+  border: 1px solid #ccebfb;
+  background: #f0f9ff;
+  color: var(--color-navy);
+  border-radius: var(--radius-full);
+  padding: 0.3rem 0.75rem;
+  font-family: inherit;
+  font-size: 0.76rem;
+  font-weight: 600;
+  outline: none;
+  cursor: pointer;
+}
+
+.aura-donut-layout {
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.aura-donut-svg-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.aura-donut-legend {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.aura-legend-item {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.aura-legend-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.aura-legend-dot.dot-sky {
+  background: linear-gradient(135deg, #06b6d4, #38bdf8);
+}
+.aura-legend-dot.dot-rose {
+  background: #e11d48;
+}
+
+.aura-legend-label {
+  font-size: 0.74rem;
+  color: var(--color-text-muted);
+  font-weight: 600;
+}
+
+.aura-legend-val {
+  font-size: 0.88rem;
+  font-weight: 800;
+  color: var(--color-navy);
+}
+
+.aura-trend-chart-wrap {
+  width: 100%;
+  min-height: 165px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.aura-trend-svg {
+  width: 100%;
+  height: 168px;
+  overflow: visible;
+}
+
+.aura-trend-empty {
+  width: 100%;
+  padding: 2rem 1rem;
+  border-radius: 14px;
+  background: #f4fbff;
+  border: 1px dashed #bae6fd;
+  text-align: center;
+  color: var(--color-text-muted);
+  font-size: 0.82rem;
+}
+
+/* --- Enhanced Card, Table, Search & Modal Polish Inside Dashboard --- */
+.dashboard-view .card,
+.dashboard-view .content-block,
+.dashboard-view .patient-search-card,
+.dashboard-view .audit-metric-card {
+  background: rgba(255, 255, 255, 0.9);
+  border: 1px solid rgba(186, 230, 253, 0.85);
+  border-radius: 20px;
+  box-shadow: var(--shadow-sm);
+}
+
+.dashboard-view .card-header {
+  background: rgba(248, 252, 255, 0.85);
+  border-bottom: 1px solid #e0f2fe;
+}
+
+.dashboard-view .search-input-field {
+  border-radius: var(--radius-full);
+  background: #f8fdff;
+  border-color: #ccebfb;
+}
+
+.dashboard-view .btn-search {
+  border-radius: var(--radius-full);
+}
+
+.dashboard-view .btn-search-history {
+  border-radius: var(--radius-full);
+}
+
+.dashboard-view .sample-chip {
+  border-radius: var(--radius-full);
+  background: #f4fbff;
+  border-color: #ccebfb;
+  padding: 0.4rem 0.85rem;
+}
+
+.dashboard-view .sample-chip:hover {
+  background: #e0f7ff;
+  border-color: #38bdf8;
+}
+
+.dashboard-view .saved-patient-chip {
+  background: #ecfeff;
+  border-color: #a5f3fc;
+}
+
+.dashboard-view .saved-patient-chip:hover {
+  background: #cffafe;
+  border-color: #06b6d4;
+}
+
+.dashboard-view .table th {
+  background: #f0f9ff;
+  color: #475569;
+  border-bottom-color: #dbeafe;
+}
+
+.dashboard-view .table tr:hover td {
+  background: #f4fbff;
+}
+
+.dashboard-view .cava-modal-dialog {
+  border-radius: 22px;
+  border: 1px solid #bae6fd;
+  background: #ffffff;
+}
+
+.dashboard-view .cava-modal-header,
+.dashboard-view .cava-modal-footer {
+  background: #f4fbff;
+  border-color: #e0f2fe;
+}
+
+.aura-footer {
+  background: rgba(255, 255, 255, 0.7);
+  border-top: 1px solid rgba(186, 230, 253, 0.7);
+  padding: 1rem 1.75rem;
+}
+
+.aura-sidebar-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 39, 68, 0.42);
+  backdrop-filter: blur(2px);
+  z-index: 25;
+}
+
+/* --- Responsive Breakpoints for Aura Frame --- */
+@media (max-width: 1120px) {
+  .aura-hero-grid {
+    grid-template-columns: 1fr;
+  }
+  .aura-kpi-stack {
+    flex-direction: row;
+  }
+  .aura-charts-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 960px) {
+  .dashboard-view {
+    padding: 0;
+  }
+  .aura-app-frame {
+    grid-template-columns: 1fr;
+    border-radius: 0;
+    min-height: 100vh;
+    border: none;
+  }
+  .aura-sidebar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    width: 276px;
+    transform: translateX(-105%);
+    transition: transform 220ms ease;
+    box-shadow: 0 20px 50px rgba(15, 39, 68, 0.25);
+  }
+  .aura-sidebar.open {
+    transform: translateX(0);
+  }
+  .aura-sidebar-close-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .aura-mobile-menu-btn {
+    display: inline-flex;
+  }
+  .aura-topbar {
+    padding: 0.85rem 1rem;
+  }
+  .aura-main-content {
+    padding: 1.1rem 1rem 2rem;
+  }
+  .aura-topbar-search {
+    width: 200px;
+  }
+}
+
+@media (max-width: 640px) {
+  .aura-kpi-stack {
+    flex-direction: column;
+  }
+  .aura-hero-banner {
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 1.25rem;
+  }
+  .aura-hero-illustration {
+    display: none;
+  }
+  .aura-topbar-search {
+    width: 100%;
+    order: 3;
+  }
 }

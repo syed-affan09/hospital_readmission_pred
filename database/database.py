@@ -6,6 +6,9 @@
 
 import os
 import json
+import time
+import queue
+import logging
 import pymysql
 
 from dotenv import load_dotenv
@@ -23,13 +26,163 @@ load_dotenv(os.path.join(BASE_DIR, ".env"))
 
 IST_OFFSET = timezone(timedelta(hours=5, minutes=30))
 
+logger = logging.getLogger("cava.database")
+if not logger.handlers:
+    logging.basicConfig(level=logging.INFO)
+
 
 # ==============================================================================
-# DATABASE CONNECTION
+# DATABASE CONNECTION & RETRY CONFIGURATION
 # ==============================================================================
 
-def get_db_connection():
-    """Creates a secure connection to TiDB Cloud using PyMySQL and SSL."""
+TRANSIENT_MYSQL_ERROR_CODES = {
+    2003,  # Can't connect to MySQL server
+    2006,  # MySQL server has gone away
+    2013,  # Lost connection to MySQL server during query (incl. handshake timeout)
+    2055,  # Lost connection to MySQL server (system error)
+}
+
+
+class DatabaseConnectionError(RuntimeError):
+    """Raised when TiDB Cloud cannot be reached or times out after retries."""
+
+
+def _resolve_ssl_ca_path() -> str:
+    """Resolves and validates the TiDB Cloud SSL CA certificate path."""
+    raw_ca = (os.getenv("DB_SSL_CA") or "").strip()
+
+    if not raw_ca:
+        default_ca = os.path.join(BASE_DIR, "isrgrootx1.pem")
+        if os.path.isfile(default_ca):
+            return default_ca
+        raise RuntimeError(
+            "TiDB SSL certificate path is not configured. Set DB_SSL_CA in your environment."
+        )
+
+    if os.path.isfile(raw_ca):
+        return raw_ca
+
+    if not os.path.isabs(raw_ca):
+        rel_candidate = os.path.join(BASE_DIR, raw_ca)
+        if os.path.isfile(rel_candidate):
+            return rel_candidate
+
+    raise RuntimeError(
+        "TiDB SSL certificate file not found at the configured DB_SSL_CA path."
+    )
+
+
+def _is_transient_db_error(exc: Exception) -> bool:
+    """Returns True for transient network/handshake timeouts safe to retry."""
+    if isinstance(exc, (TimeoutError, ConnectionError, OSError)):
+        return True
+    if isinstance(exc, pymysql.err.InterfaceError):
+        return True
+    if isinstance(exc, pymysql.err.OperationalError):
+        code = exc.args[0] if exc.args else None
+        msg = str(exc).lower()
+        if code in TRANSIENT_MYSQL_ERROR_CODES:
+            return True
+        if any(hint in msg for hint in ("timed out", "lost connection", "gone away", "reset by peer")):
+            return True
+    return False
+
+
+_CONNECTION_POOL: "queue.LifoQueue" = queue.LifoQueue(maxsize=6)
+
+
+class _PooledConnection:
+    """Wraps a PyMySQL connection so close() returns healthy sockets to the pool."""
+
+    def __init__(self, raw_conn):
+        self._conn = raw_conn
+        self._returned = False
+
+    @property
+    def open(self) -> bool:
+        return not self._returned and bool(getattr(self._conn, "open", False))
+
+    def cursor(self, *args, **kwargs):
+        return self._conn.cursor(*args, **kwargs)
+
+    def commit(self):
+        return self._conn.commit()
+
+    def rollback(self):
+        return self._conn.rollback()
+
+    def _force_close(self):
+        self._returned = True
+        try:
+            self._conn._force_close()
+        except Exception:
+            pass
+
+    def close(self):
+        if self._returned:
+            return
+        self._returned = True
+        if not getattr(self._conn, "open", False):
+            self._force_close()
+            return
+        try:
+            # Roll back any uncommitted read snapshot so next checkout reads fresh commits.
+            self._conn.rollback()
+            _CONNECTION_POOL.put_nowait(self._conn)
+        except queue.Full:
+            try:
+                self._conn.close()
+            except Exception:
+                self._force_close()
+        except Exception:
+            self._force_close()
+
+    def __getattr__(self, name):
+        return getattr(self._conn, name)
+
+
+def close_connection_safely(conn) -> None:
+    """Closes or returns a PyMySQL connection safely without raising secondary socket errors."""
+    if conn is None:
+        return
+    try:
+        conn.close()
+    except Exception:
+        try:
+            conn._force_close()
+        except Exception:
+            pass
+
+
+def _checkout_pooled_connection():
+    """Returns a healthy pooled connection or None if pool is empty/stale."""
+    while True:
+        try:
+            raw_conn = _CONNECTION_POOL.get_nowait()
+        except queue.Empty:
+            return None
+
+        try:
+            if getattr(raw_conn, "open", False):
+                raw_conn.ping(reconnect=False)
+                raw_conn.rollback()
+                return _PooledConnection(raw_conn)
+        except Exception:
+            pass
+
+        try:
+            raw_conn._force_close()
+        except Exception:
+            pass
+
+
+def get_db_connection(max_retries: int = 2, use_pool: bool = True):
+    """Creates or reuses a secure, SSL-verified TiDB Cloud connection with retry on transient timeouts."""
+
+    if use_pool:
+        pooled = _checkout_pooled_connection()
+        if pooled is not None:
+            return pooled
 
     required_vars = [
         "DB_HOST", "DB_USER", "DB_PASSWORD", "DB_NAME", "DB_PORT"
@@ -42,33 +195,144 @@ def get_db_connection():
             f"Missing database environment variables: {', '.join(missing)}"
         )
 
-    ssl_ca = os.getenv("DB_SSL_CA")
+    ssl_ca = _resolve_ssl_ca_path()
 
-    if not ssl_ca or not os.path.isfile(ssl_ca):
-        raise RuntimeError(
-            "TiDB SSL certificate not found. Check DB_SSL_CA in your .env file."
-        )
+    db_host = os.getenv("DB_HOST", "").strip()
+    db_name = os.getenv("DB_NAME", "").strip()
+    db_port = int(os.getenv("DB_PORT", "4000"))
+    connect_timeout = max(5, int(os.getenv("DB_CONNECT_TIMEOUT", "20")))
+    read_timeout = max(10, int(os.getenv("DB_READ_TIMEOUT", "45")))
+    write_timeout = max(10, int(os.getenv("DB_WRITE_TIMEOUT", "30")))
 
-    return pymysql.connect(
-        host=os.getenv("DB_HOST"),
-        user=os.getenv("DB_USER"),
-        password=os.getenv("DB_PASSWORD"),
-        database=os.getenv("DB_NAME"),
-        port=int(os.getenv("DB_PORT")),
-        cursorclass=DictCursor,
-        autocommit=False,
-        connect_timeout=15,
-        read_timeout=30,
-        write_timeout=30,
-        charset="utf8mb4",
-        ssl={"ca": ssl_ca},
-        ssl_verify_cert=True,
-        ssl_verify_identity=True
+    attempts = max(1, int(max_retries) + 1)
+    backoff_seconds = (0.6, 1.5, 3.0)
+    last_error: Optional[Exception] = None
+
+    for attempt in range(1, attempts + 1):
+        try:
+            # Pass ssl_ca directly (not inside ssl={}) so PyMySQL preserves both
+            # the custom CA file and strict hostname/certificate verification.
+            raw_conn = pymysql.connect(
+                host=db_host,
+                user=os.getenv("DB_USER"),
+                password=os.getenv("DB_PASSWORD"),
+                database=db_name,
+                port=db_port,
+                cursorclass=DictCursor,
+                autocommit=False,
+                connect_timeout=connect_timeout,
+                read_timeout=read_timeout,
+                write_timeout=write_timeout,
+                charset="utf8mb4",
+                ssl_ca=ssl_ca,
+                ssl_verify_cert=True,
+                ssl_verify_identity=True
+            )
+            return _PooledConnection(raw_conn) if use_pool else raw_conn
+        except Exception as exc:
+            last_error = exc
+            err_code = exc.args[0] if getattr(exc, "args", None) else type(exc).__name__
+            is_transient = _is_transient_db_error(exc)
+
+            logger.warning(
+                "[Database] Connection attempt %d/%d to %s:%d/%s failed (%s: %s)",
+                attempt,
+                attempts,
+                db_host,
+                db_port,
+                db_name,
+                type(exc).__name__,
+                err_code,
+            )
+
+            if not is_transient or attempt >= attempts:
+                break
+
+            delay = backoff_seconds[min(attempt - 1, len(backoff_seconds) - 1)]
+            time.sleep(delay)
+
+    raise DatabaseConnectionError(
+        f"Could not establish TiDB Cloud connection to {db_host}:{db_port}/{db_name} "
+        f"after {attempts} attempt(s): {type(last_error).__name__}"
+    ) from last_error
+
+
+def _ensure_doctor_id_columns(cursor, specs) -> None:
+    """Idempotently ensures nullable doctor_id column, index, and FK across target tables."""
+    table_names = [tbl for tbl, _, _ in specs]
+    placeholders = ", ".join(["%s"] * len(table_names))
+
+    cursor.execute(
+        f"""
+        SELECT TABLE_NAME
+        FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE()
+          AND TABLE_NAME IN ({placeholders})
+          AND COLUMN_NAME = 'doctor_id'
+        """,
+        table_names,
     )
+    cols_present = {row["TABLE_NAME"] for row in cursor.fetchall()}
+
+    cursor.execute(
+        f"""
+        SELECT TABLE_NAME, INDEX_NAME
+        FROM information_schema.STATISTICS
+        WHERE TABLE_SCHEMA = DATABASE()
+          AND TABLE_NAME IN ({placeholders})
+        """,
+        table_names,
+    )
+    indexes_present = {(row["TABLE_NAME"], row["INDEX_NAME"]) for row in cursor.fetchall()}
+
+    cursor.execute(
+        f"""
+        SELECT TABLE_NAME, CONSTRAINT_NAME
+        FROM information_schema.TABLE_CONSTRAINTS
+        WHERE TABLE_SCHEMA = DATABASE()
+          AND TABLE_NAME IN ({placeholders})
+          AND CONSTRAINT_TYPE = 'FOREIGN KEY'
+        """,
+        table_names,
+    )
+    fks_present = {(row["TABLE_NAME"], row["CONSTRAINT_NAME"]) for row in cursor.fetchall()}
+
+    for table_name, index_name, fk_name in specs:
+        if table_name not in cols_present:
+            cursor.execute(f"""
+                ALTER TABLE `{table_name}`
+                ADD COLUMN `doctor_id` BIGINT NULL DEFAULT NULL
+            """)
+            logger.info("[Migration] Added nullable doctor_id column to %s", table_name)
+
+        if (table_name, index_name) not in indexes_present:
+            cursor.execute(f"""
+                ALTER TABLE `{table_name}`
+                ADD INDEX `{index_name}` (`doctor_id`)
+            """)
+            logger.info("[Migration] Added index %s on %s(doctor_id)", index_name, table_name)
+
+        if (table_name, fk_name) not in fks_present:
+            try:
+                cursor.execute(f"""
+                    ALTER TABLE `{table_name}`
+                    ADD CONSTRAINT `{fk_name}`
+                    FOREIGN KEY (`doctor_id`) REFERENCES `doctors` (`id`)
+                    ON DELETE SET NULL
+                    ON UPDATE CASCADE
+                """)
+                logger.info("[Migration] Added foreign key %s on %s(doctor_id)", fk_name, table_name)
+            except Exception as fk_err:
+                logger.warning(
+                    "[Migration Warning] Could not add FK %s on %s (%s)",
+                    fk_name,
+                    table_name,
+                    type(fk_err).__name__,
+                )
 
 
 def init_db():
-    """Verifies that the four required TiDB tables exist and ensures doctors auth table exists."""
+    """Verifies required TiDB tables, ensures doctors table, and applies safe schema migrations."""
 
     required_tables = [
         "patients",
@@ -97,15 +361,28 @@ def init_db():
                 )
             """)
 
+            _ensure_doctor_id_columns(
+                cursor,
+                [
+                    ("prediction_history", "idx_prediction_doctor", "fk_prediction_history_doctor"),
+                    ("patients", "idx_patients_doctor", "fk_patients_doctor"),
+                    ("patient_visits", "idx_patient_visits_doctor", "fk_patient_visits_doctor"),
+                    ("patient_recommendations", "idx_patient_recommendations_doctor", "fk_patient_recommendations_doctor"),
+                ],
+            )
+
         conn.commit()
         print("[Database] TiDB Cloud connected. All required tables verified.")
 
     except Exception:
-        conn.rollback()
+        try:
+            conn.rollback()
+        except Exception:
+            pass
         raise
 
     finally:
-        conn.close()
+        close_connection_safely(conn)
 
 
 # ==============================================================================
@@ -184,9 +461,10 @@ def save_prediction(
     patient_id: int,
     risk_percentage: float,
     risk_status: str,
-    visit_id: Optional[int] = None
+    visit_id: Optional[int] = None,
+    doctor_id: Optional[int] = None
 ) -> Optional[int]:
-    """Saves every successful prediction."""
+    """Saves every successful prediction with the authenticated doctor's ID."""
 
     conn = get_db_connection()
 
@@ -198,14 +476,16 @@ def save_prediction(
                 INSERT INTO prediction_history (
                     patient_id,
                     visit_id,
+                    doctor_id,
                     searched_at,
                     risk_percentage,
                     risk_status
                 )
-                VALUES (%s, %s, %s, %s, %s)
+                VALUES (%s, %s, %s, %s, %s, %s)
             """, (
                 int(patient_id),
                 int(visit_id) if visit_id is not None else None,
+                int(doctor_id) if doctor_id is not None else None,
                 now_utc,
                 round(float(risk_percentage), 2),
                 str(risk_status)
@@ -217,21 +497,25 @@ def save_prediction(
         return prediction_id
 
     except Exception as e:
-        conn.rollback()
-        print(f"[Database Error] Could not save prediction: {e}")
+        try:
+            conn.rollback()
+        except Exception:
+            pass
+        logger.warning("[Database Error] Could not save prediction: %s", type(e).__name__)
         return None
 
     finally:
-        conn.close()
+        close_connection_safely(conn)
 
 
 def get_prediction_history(
     patient_id: Optional[int] = None,
     risk_status: Optional[str] = None,
     sort_by: str = "newest",
-    limit: int = 500
+    limit: int = 500,
+    doctor_id: Optional[int] = None
 ) -> List[Dict[str, Any]]:
-    """Retrieves and filters prediction audit records."""
+    """Retrieves and filters full prediction audit records, scoped by doctor_id when provided."""
 
     conn = get_db_connection()
 
@@ -241,6 +525,7 @@ def get_prediction_history(
                 id,
                 patient_id,
                 visit_id,
+                doctor_id,
                 searched_at,
                 risk_percentage,
                 risk_status
@@ -249,6 +534,10 @@ def get_prediction_history(
         """
 
         params = []
+
+        if doctor_id is not None:
+            query += " AND doctor_id = %s"
+            params.append(int(doctor_id))
 
         if patient_id is not None and int(patient_id) > 0:
             query += " AND patient_id = %s"
@@ -310,6 +599,7 @@ def get_prediction_history(
                 "prediction_id": f"PRED_{int(row['id']):04d}",
                 "patient_id": row["patient_id"],
                 "visit_id": vid,
+                "doctor_id": int(row["doctor_id"]) if row.get("doctor_id") is not None else None,
                 "encounter_id": (
                     visit_encounter_map.get(int(vid))
                     if vid is not None else None
@@ -324,41 +614,140 @@ def get_prediction_history(
         return records
 
     finally:
-        conn.close()
+        close_connection_safely(conn)
 
 
-def get_audit_summary() -> Dict[str, Any]:
-    """Returns prediction audit statistics."""
+def get_dashboard_summary(doctor_id: int) -> Dict[str, Any]:
+    """
+    Computes doctor-specific dashboard statistics using only the latest prediction
+    per unique patient (ordered by searched_at DESC, id DESC) and threshold 46.0%.
+    Records with doctor_id IS NULL or belonging to other doctors are excluded.
+    """
 
     conn = get_db_connection()
 
     try:
         with conn.cursor() as cursor:
             cursor.execute("""
-                SELECT
-                    COUNT(*) AS total,
-                    SUM(
-                        CASE
-                            WHEN LOWER(risk_status) = 'high'
-                                 OR risk_percentage >= 46.0
-                            THEN 1 ELSE 0
-                        END
-                    ) AS high_count,
-                    SUM(
-                        CASE
-                            WHEN LOWER(risk_status) = 'low'
-                                 AND risk_percentage < 46.0
-                            THEN 1 ELSE 0
-                        END
-                    ) AS low_count,
-                    AVG(risk_percentage) AS average_risk
+                SELECT COUNT(*) AS total_evals
                 FROM prediction_history
-            """)
+                WHERE doctor_id = %s
+            """, (int(doctor_id),))
+            total_evals = int(cursor.fetchone()["total_evals"] or 0)
 
+            cursor.execute("""
+                WITH ranked_predictions AS (
+                    SELECT
+                        id,
+                        patient_id,
+                        visit_id,
+                        searched_at,
+                        risk_percentage,
+                        risk_status,
+                        ROW_NUMBER() OVER (
+                            PARTITION BY patient_id
+                            ORDER BY searched_at DESC, id DESC
+                        ) AS rn
+                    FROM prediction_history
+                    WHERE doctor_id = %s
+                )
+                SELECT
+                    id,
+                    patient_id,
+                    visit_id,
+                    searched_at,
+                    risk_percentage,
+                    risk_status
+                FROM ranked_predictions
+                WHERE rn = 1
+                ORDER BY searched_at ASC, id ASC
+            """, (int(doctor_id),))
+            latest_rows = cursor.fetchall()
+
+        unique_patients = len(latest_rows)
+        high_risk_count = 0
+        low_risk_count = 0
+        risk_sum = 0.0
+        latest_patient_predictions = []
+
+        for row in latest_rows:
+            pct = float(row["risk_percentage"])
+            is_high = pct >= 46.0
+            if is_high:
+                high_risk_count += 1
+            else:
+                low_risk_count += 1
+            risk_sum += pct
+
+            raw_ts = timestamp_to_string(row["searched_at"])
+            latest_patient_predictions.append({
+                "id": int(row["id"]),
+                "prediction_id": f"PRED_{int(row['id']):04d}",
+                "patient_id": int(row["patient_id"]),
+                "visit_id": int(row["visit_id"]) if row.get("visit_id") is not None else None,
+                "searched_at": raw_ts,
+                "searched_at_ist": format_utc_to_ist(row["searched_at"]),
+                "risk_percentage": pct,
+                "risk_status": "High" if is_high else "Low",
+            })
+
+        avg_risk = round(risk_sum / unique_patients, 2) if unique_patients > 0 else 0.0
+        high_pct = round((high_risk_count / unique_patients) * 100.0, 1) if unique_patients > 0 else 0.0
+        low_pct = round((low_risk_count / unique_patients) * 100.0, 1) if unique_patients > 0 else 0.0
+
+        return {
+            "doctor_id": int(doctor_id),
+            "unique_patients": unique_patients,
+            "total_records": unique_patients,
+            "total_evaluations": total_evals,
+            "high_risk_count": high_risk_count,
+            "low_risk_count": low_risk_count,
+            "high_risk_percentage": high_pct,
+            "low_risk_percentage": low_pct,
+            "average_risk_percentage": avg_risk,
+            "latest_patient_predictions": latest_patient_predictions,
+        }
+
+    finally:
+        close_connection_safely(conn)
+
+
+def get_audit_summary(doctor_id: Optional[int] = None) -> Dict[str, Any]:
+    """Returns full-evaluation audit statistics, scoped by doctor_id when provided."""
+
+    conn = get_db_connection()
+
+    try:
+        query = """
+            SELECT
+                COUNT(*) AS total,
+                SUM(
+                    CASE
+                        WHEN risk_percentage >= 46.0
+                        THEN 1 ELSE 0
+                    END
+                ) AS high_count,
+                SUM(
+                    CASE
+                        WHEN risk_percentage < 46.0
+                        THEN 1 ELSE 0
+                    END
+                ) AS low_count,
+                AVG(risk_percentage) AS average_risk
+            FROM prediction_history
+        """
+        params = []
+        if doctor_id is not None:
+            query += " WHERE doctor_id = %s"
+            params.append(int(doctor_id))
+
+        with conn.cursor() as cursor:
+            cursor.execute(query, params)
             row = cursor.fetchone()
 
         return {
             "total_records": int(row["total"] or 0),
+            "total_evaluations": int(row["total"] or 0),
             "high_risk_count": int(row["high_count"] or 0),
             "low_risk_count": int(row["low_count"] or 0),
             "average_risk_percentage": round(
@@ -367,7 +756,7 @@ def get_audit_summary() -> Dict[str, Any]:
         }
 
     finally:
-        conn.close()
+        close_connection_safely(conn)
 
 
 # ==============================================================================
@@ -378,7 +767,8 @@ def save_recommendation(
     patient_id: int,
     primary_recommendation: str,
     additional_recommendation: Optional[str] = None,
-    status: str = "Sent"
+    status: str = "Sent",
+    doctor_id: Optional[int] = None
 ) -> Dict[str, Any]:
 
     conn = get_db_connection()
@@ -397,14 +787,16 @@ def save_recommendation(
             cursor.execute("""
                 INSERT INTO patient_recommendations (
                     patient_id,
+                    doctor_id,
                     primary_recommendation,
                     additional_recommendation,
                     sent_at,
                     status
                 )
-                VALUES (%s, %s, %s, %s, %s)
+                VALUES (%s, %s, %s, %s, %s, %s)
             """, (
                 int(patient_id),
+                int(doctor_id) if doctor_id is not None else None,
                 primary_clean,
                 additional_clean,
                 now_utc,
@@ -418,6 +810,7 @@ def save_recommendation(
         return {
             "id": rec_id,
             "patient_id": int(patient_id),
+            "doctor_id": int(doctor_id) if doctor_id is not None else None,
             "primary_recommendation": primary_clean,
             "additional_recommendation": additional_clean,
             "sent_at": timestamp_to_string(now_utc),
@@ -430,12 +823,13 @@ def save_recommendation(
         raise
 
     finally:
-        conn.close()
+        close_connection_safely(conn)
 
 
 def get_patient_recommendations(
     patient_id: Optional[int] = None,
-    limit: int = 50
+    limit: int = 50,
+    doctor_id: Optional[int] = None
 ) -> List[Dict[str, Any]]:
 
     conn = get_db_connection()
@@ -445,17 +839,23 @@ def get_patient_recommendations(
             SELECT
                 id,
                 patient_id,
+                doctor_id,
                 primary_recommendation,
                 additional_recommendation,
                 sent_at,
                 status
             FROM patient_recommendations
+            WHERE 1=1
         """
 
         params = []
 
+        if doctor_id is not None:
+            query += " AND doctor_id = %s"
+            params.append(int(doctor_id))
+
         if patient_id is not None and int(patient_id) > 0:
-            query += " WHERE patient_id = %s"
+            query += " AND patient_id = %s"
             params.append(int(patient_id))
 
         query += " ORDER BY id DESC LIMIT %s"
@@ -471,6 +871,7 @@ def get_patient_recommendations(
             results.append({
                 "id": row["id"],
                 "patient_id": row["patient_id"],
+                "doctor_id": int(row["doctor_id"]) if row.get("doctor_id") is not None else None,
                 "primary_recommendation": row["primary_recommendation"],
                 "additional_recommendation": row["additional_recommendation"],
                 "sent_at": timestamp_to_string(row["sent_at"]),
@@ -481,12 +882,36 @@ def get_patient_recommendations(
         return results
 
     finally:
-        conn.close()
+        close_connection_safely(conn)
 
 
 # ==============================================================================
 # PATIENT MASTER RECORDS
 # ==============================================================================
+
+def get_patient_ownership(patient_id: int) -> Dict[str, Any]:
+    """Returns {'exists': bool, 'doctor_id': Optional[int]} for a patient in TiDB."""
+
+    conn = get_db_connection()
+
+    try:
+        with conn.cursor() as cursor:
+            cursor.execute("""
+                SELECT doctor_id
+                FROM patients
+                WHERE patient_id = %s
+                LIMIT 1
+            """, (int(patient_id),))
+            row = cursor.fetchone()
+            if not row:
+                return {"exists": False, "doctor_id": None}
+            return {
+                "exists": True,
+                "doctor_id": int(row["doctor_id"]) if row.get("doctor_id") is not None else None,
+            }
+
+    finally:
+        close_connection_safely(conn)
 
 def patient_exists_in_db(patient_id: int) -> bool:
     """Checks whether a patient exists in the central patients table."""
@@ -505,7 +930,7 @@ def patient_exists_in_db(patient_id: int) -> bool:
             return cursor.fetchone() is not None
 
     finally:
-        conn.close()
+        close_connection_safely(conn)
 
 
 def get_next_generated_patient_id(base_start: int = 90000001) -> int:
@@ -531,7 +956,7 @@ def get_next_generated_patient_id(base_start: int = 90000001) -> int:
             )
 
     finally:
-        conn.close()
+        close_connection_safely(conn)
 
 
 def get_next_encounter_id(patient_id: int) -> int:
@@ -556,7 +981,7 @@ def get_next_encounter_id(patient_id: int) -> int:
             return int(max_encounter) + 1
 
     finally:
-        conn.close()
+        close_connection_safely(conn)
 
 
 # ==============================================================================
@@ -567,9 +992,10 @@ def save_patient(
     patient_id: int,
     encounter_id: int,
     clinical_data: Dict[str, Any],
-    patient_name: Optional[str] = None
+    patient_name: Optional[str] = None,
+    doctor_id: Optional[int] = None
 ) -> Dict[str, Any]:
-    """Saves or updates a patient master record and creates a separate visit."""
+    """Saves or updates a patient master record and creates a separate visit owned by doctor_id."""
 
     conn = get_db_connection()
 
@@ -587,6 +1013,7 @@ def save_patient(
         payload["encounter_id"] = int(encounter_id)
 
         clinical_json = json.dumps(payload, default=str)
+        clean_doctor_id = int(doctor_id) if doctor_id is not None else None
 
         with conn.cursor() as cursor:
 
@@ -594,19 +1021,22 @@ def save_patient(
                 INSERT INTO patients (
                     patient_id,
                     patient_name,
+                    doctor_id,
                     created_at,
                     updated_at
                 )
-                VALUES (%s, %s, %s, %s)
+                VALUES (%s, %s, %s, %s, %s)
                 ON DUPLICATE KEY UPDATE
                     patient_name = COALESCE(
                         VALUES(patient_name),
                         patient_name
                     ),
+                    doctor_id = COALESCE(doctor_id, VALUES(doctor_id)),
                     updated_at = VALUES(updated_at)
             """, (
                 int(patient_id),
                 clean_name,
+                clean_doctor_id,
                 now_utc,
                 now_utc
             ))
@@ -616,6 +1046,7 @@ def save_patient(
                     id,
                     patient_id,
                     patient_name,
+                    doctor_id,
                     created_at
                 FROM patients
                 WHERE patient_id = %s
@@ -627,13 +1058,15 @@ def save_patient(
                 INSERT INTO patient_visits (
                     patient_id,
                     encounter_id,
+                    doctor_id,
                     clinical_json,
                     created_at
                 )
-                VALUES (%s, %s, %s, %s)
+                VALUES (%s, %s, %s, %s, %s)
             """, (
                 int(patient_id),
                 int(encounter_id),
+                clean_doctor_id,
                 clinical_json,
                 now_utc
             ))
@@ -647,6 +1080,7 @@ def save_patient(
             "patient_id": int(patient_id),
             "encounter_id": int(encounter_id),
             "visit_id": visit_id,
+            "doctor_id": int(patient_row["doctor_id"]) if patient_row.get("doctor_id") is not None else None,
             "patient_name": patient_row["patient_name"],
             "clinical_data": payload,
             "created_at": timestamp_to_string(now_utc),
@@ -659,7 +1093,7 @@ def save_patient(
         raise
 
     finally:
-        conn.close()
+        close_connection_safely(conn)
 
 
 def get_patient_by_id(
@@ -678,6 +1112,7 @@ def get_patient_by_id(
                     id,
                     patient_id,
                     patient_name,
+                    doctor_id,
                     created_at AS patient_created_at
                 FROM patients
                 WHERE patient_id = %s
@@ -729,6 +1164,7 @@ def get_patient_by_id(
             "patient_id": int(patient_row["patient_id"]),
             "encounter_id": int(visit_row["encounter_id"]),
             "visit_id": int(visit_row["visit_id"]),
+            "doctor_id": int(patient_row["doctor_id"]) if patient_row.get("doctor_id") is not None else None,
             "patient_name": patient_row["patient_name"],
             "clinical_data": clinical_data,
             "created_at": timestamp_to_string(created_at),
@@ -737,7 +1173,7 @@ def get_patient_by_id(
         }
 
     finally:
-        conn.close()
+        close_connection_safely(conn)
 
 
 def get_patient_visits(
@@ -790,29 +1226,37 @@ def get_patient_visits(
         return results
 
     finally:
-        conn.close()
+        close_connection_safely(conn)
 
 
 def get_all_saved_patients(
-    limit: int = 100
+    limit: int = 100,
+    doctor_id: Optional[int] = None
 ) -> List[Dict[str, Any]]:
-    """Lists saved patients with their latest visit details."""
+    """Lists saved patients owned by the authenticated doctor with their latest visit details."""
 
     conn = get_db_connection()
 
     try:
         with conn.cursor() as cursor:
 
-            cursor.execute("""
+            query = """
                 SELECT
                     id,
                     patient_id,
                     patient_name,
+                    doctor_id,
                     created_at AS patient_created_at
                 FROM patients
-                ORDER BY id DESC
-                LIMIT %s
-            """, (max(1, min(int(limit), 5000)),))
+            """
+            params = []
+            if doctor_id is not None:
+                query += " WHERE doctor_id = %s"
+                params.append(int(doctor_id))
+            query += " ORDER BY id DESC LIMIT %s"
+            params.append(max(1, min(int(limit), 5000)))
+
+            cursor.execute(query, params)
 
             patient_rows = cursor.fetchall()
 
@@ -888,7 +1332,7 @@ def get_all_saved_patients(
         return results
 
     finally:
-        conn.close()
+        close_connection_safely(conn)
 
 
 # ==============================================================================
@@ -946,11 +1390,14 @@ def create_doctor(
         }
 
     except Exception:
-        conn.rollback()
+        try:
+            conn.rollback()
+        except Exception:
+            pass
         raise
 
     finally:
-        conn.close()
+        close_connection_safely(conn)
 
 
 def get_doctor_by_identifier(identifier: str) -> Optional[Dict[str, Any]]:
@@ -981,7 +1428,7 @@ def get_doctor_by_identifier(identifier: str) -> Optional[Dict[str, Any]]:
             return cursor.fetchone()
 
     finally:
-        conn.close()
+        close_connection_safely(conn)
 
 
 def get_doctor_by_id(doctor_id: int) -> Optional[Dict[str, Any]]:
@@ -1020,15 +1467,16 @@ def get_doctor_by_id(doctor_id: int) -> Optional[Dict[str, Any]]:
         }
 
     finally:
-        conn.close()
+        close_connection_safely(conn)
 
 
 def update_doctor_last_login(doctor_id: int) -> None:
-    """Updates last_login_at timestamp for a doctor."""
+    """Updates last_login_at timestamp for a doctor without failing login on transient errors."""
 
-    conn = get_db_connection()
+    conn = None
 
     try:
+        conn = get_db_connection()
         now_utc = get_utc_now()
         with conn.cursor() as cursor:
             cursor.execute("""
@@ -1037,10 +1485,19 @@ def update_doctor_last_login(doctor_id: int) -> None:
                 WHERE id = %s
             """, (now_utc, int(doctor_id)))
         conn.commit()
-    except Exception:
-        conn.rollback()
+    except Exception as exc:
+        if conn is not None:
+            try:
+                conn.rollback()
+            except Exception:
+                pass
+        logger.warning(
+            "[Database Warning] Could not update last_login_at for doctor_id=%s (%s)",
+            doctor_id,
+            type(exc).__name__,
+        )
     finally:
-        conn.close()
+        close_connection_safely(conn)
 
 
 # ==============================================================================

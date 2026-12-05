@@ -11,27 +11,33 @@ import json
 import time
 import base64
 import hashlib
+import logging
 from pathlib import Path
 from typing import Optional, List, Dict, Any
 
 import joblib
 import numpy as np
 import pandas as pd
+import pymysql
 
-from fastapi import FastAPI, HTTPException, Depends, status
-from fastapi.responses import FileResponse
+from fastapi import FastAPI, HTTPException, Depends, Request, status
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from pydantic import BaseModel, Field
 
 from database.database import (
+    DatabaseConnectionError,
+    close_connection_safely,
     get_db_connection,
     save_prediction,
     get_prediction_history,
+    get_dashboard_summary,
     get_audit_summary,
     save_recommendation,
     get_patient_recommendations,
+    get_patient_ownership,
     save_patient,
     get_patient_by_id,
     get_patient_visits,
@@ -50,6 +56,8 @@ from database.database import (
 # 1. APPLICATION SETUP
 # ==============================================================================
 
+logger = logging.getLogger("cava.api")
+
 app = FastAPI(
     title="Cava+ Hospital Readmission Prediction API",
     description=(
@@ -60,6 +68,35 @@ app = FastAPI(
     docs_url="/docs",
     redoc_url="/redoc"
 )
+
+
+@app.exception_handler(DatabaseConnectionError)
+async def handle_db_connection_error(request: Request, exc: DatabaseConnectionError):
+    logger.error("[Database Connection Error] %s %s: %s", request.method, request.url.path, exc)
+    return JSONResponse(
+        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        content={
+            "detail": "Database service is temporarily unavailable or timed out. Please try again shortly."
+        },
+    )
+
+
+@app.exception_handler(pymysql.MySQLError)
+async def handle_mysql_error(request: Request, exc: pymysql.MySQLError):
+    err_code = exc.args[0] if getattr(exc, "args", None) else "unknown"
+    logger.error(
+        "[Database Driver Error] %s %s (%s code=%s)",
+        request.method,
+        request.url.path,
+        type(exc).__name__,
+        err_code,
+    )
+    return JSONResponse(
+        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        content={
+            "detail": "A temporary database error occurred. Please try again shortly."
+        },
+    )
 
 origins = [
     "http://127.0.0.1:3000",
@@ -555,7 +592,14 @@ def get_current_doctor(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid authentication session."
         )
-    doctor = get_doctor_by_id(int(doctor_id))
+    try:
+        doctor = get_doctor_by_id(int(doctor_id))
+    except (DatabaseConnectionError, pymysql.MySQLError) as db_err:
+        logger.warning("[Auth DB Error] Failed to verify doctor_id=%s (%s)", doctor_id, type(db_err).__name__)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Database service is temporarily unavailable while verifying your session. Please try again."
+        )
     if not doctor:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -602,18 +646,18 @@ def doctor_signup(payload: DoctorSignupRequest):
             detail="Password must be at least 6 characters long."
         )
 
-    if get_doctor_by_identifier(email):
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="An account with this email address already exists."
-        )
-    if get_doctor_by_identifier(username):
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="This username is already taken. Please choose another."
-        )
-
     try:
+        if get_doctor_by_identifier(email):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="An account with this email address already exists."
+            )
+        if get_doctor_by_identifier(username):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="This username is already taken. Please choose another."
+            )
+
         pw_hash = hash_password(password)
         doctor = create_doctor(
             full_name=full_name,
@@ -633,15 +677,27 @@ def doctor_signup(payload: DoctorSignupRequest):
         }
     except HTTPException:
         raise
+    except (DatabaseConnectionError, pymysql.MySQLError) as db_err:
+        if "duplicate" in str(db_err).lower() or "1062" in str(db_err):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="An account with this email or username already exists."
+            )
+        logger.error("[Signup DB Error] %s", type(db_err).__name__)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Database service is temporarily unavailable during signup. Please try again shortly."
+        )
     except Exception as e:
         if "duplicate" in str(e).lower() or "1062" in str(e):
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
                 detail="An account with this email or username already exists."
             )
+        logger.error("[Signup Error] %s", type(e).__name__)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Failed to register doctor account: {str(e)}"
+            detail="Failed to register doctor account due to an unexpected server error."
         )
 
 
@@ -661,7 +717,21 @@ def doctor_login(payload: DoctorLoginRequest):
             detail="Email/username and password are required."
         )
 
-    doctor_row = get_doctor_by_identifier(identifier)
+    try:
+        doctor_row = get_doctor_by_identifier(identifier)
+    except (DatabaseConnectionError, pymysql.MySQLError) as db_err:
+        logger.error("[Login DB Error] Failed lookup for identifier (%s)", type(db_err).__name__)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Unable to reach the clinical database right now. Please try signing in again in a moment."
+        )
+    except Exception as err:
+        logger.error("[Login Error] Unexpected lookup failure (%s)", type(err).__name__)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Authentication service encountered an unexpected error."
+        )
+
     if not doctor_row or not verify_password(password, doctor_row["password_hash"]):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -1030,13 +1100,17 @@ def health_check():
     meta = get_model_metadata()
     database_status = "offline"
 
+    conn = None
     try:
-        conn = get_db_connection()
-        conn.close()
+        conn = get_db_connection(max_retries=1)
+        with conn.cursor() as cursor:
+            cursor.execute("SELECT 1")
         database_status = "online"
 
     except Exception as e:
-        print(f"[Database Health Error] {e}")
+        logger.warning("[Database Health Error] %s", type(e).__name__)
+    finally:
+        close_connection_safely(conn)
 
     return {
         "status": "running",
@@ -1054,6 +1128,36 @@ def health_check():
 # ==============================================================================
 # 7. PATIENT READMISSION PREDICTION
 # ==============================================================================
+
+def _authorize_db_patient(
+    patient_id: int,
+    current_doctor_id: int,
+    require_exists: bool = False
+) -> None:
+    """
+    Verifies that if patient_id exists in the shared TiDB patients table,
+    it is owned by current_doctor_id. Legacy unowned (NULL) or other doctors'
+    patient records are rejected with 403 Forbidden.
+    """
+    ownership = get_patient_ownership(int(patient_id))
+    if not ownership["exists"]:
+        if require_exists:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=(
+                    f"Patient #{patient_id} does not exist "
+                    "in TiDB Cloud. Register the patient first."
+                )
+            )
+        return
+
+    owner_id = ownership["doctor_id"]
+    if owner_id is None or int(owner_id) != int(current_doctor_id):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You are not authorized to access or modify this patient record."
+        )
+
 
 @app.post(
     "/predict",
@@ -1104,6 +1208,12 @@ def predict_readmission(
 
     if matching_records.empty:
 
+        _authorize_db_patient(
+            patient_id,
+            int(current_doctor["id"]),
+            require_exists=False
+        )
+
         db_patient = get_patient_by_id(
             patient_id,
             encounter_id=request.encounter_id
@@ -1116,6 +1226,12 @@ def predict_readmission(
                     f"Patient ID {patient_id} or the requested encounter "
                     "was not found in the hospital records or database."
                 )
+            )
+
+        if db_patient.get("doctor_id") != int(current_doctor["id"]):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="You are not authorized to evaluate this patient record."
             )
 
         selected_encounter = pd.Series(
@@ -1271,7 +1387,8 @@ def predict_readmission(
                 db_patient.get("visit_id")
                 if patient_source == "database" and db_patient
                 else None
-            )
+            ),
+            doctor_id=int(current_doctor["id"])
         )
 
         if record_id:
@@ -1353,7 +1470,7 @@ def predict_readmission(
 @app.get(
     "/audit-trail",
     tags=["Audit Trail"],
-    summary="Retrieve prediction audit trail records and summary metrics"
+    summary="Retrieve doctor-scoped prediction audit trail records and latest-per-patient summary metrics"
 )
 def get_audit_trail(
     patient_id: Optional[int] = None,
@@ -1362,18 +1479,24 @@ def get_audit_trail(
     limit: int = 500,
     current_doctor: Dict[str, Any] = Depends(get_current_doctor)
 ):
-    """Retrieves prediction history from TiDB Cloud."""
+    """
+    Retrieves doctor-specific full evaluation audit history and latest-per-patient
+    dashboard summary statistics from TiDB Cloud.
+    """
 
     try:
+        doctor_id = int(current_doctor["id"])
 
         records = get_prediction_history(
             patient_id=patient_id,
             risk_status=risk_status,
             sort_by=sort_by,
-            limit=limit
+            limit=limit,
+            doctor_id=doctor_id
         )
 
-        summary = get_audit_summary()
+        dashboard_summary = get_dashboard_summary(doctor_id=doctor_id)
+        audit_summary = get_audit_summary(doctor_id=doctor_id)
         meta = get_model_metadata()
 
         return {
@@ -1381,12 +1504,18 @@ def get_audit_trail(
             "database": "TiDB Cloud",
             "database_file": None,
             "table": "prediction_history",
+            "doctor_id": doctor_id,
             "model_info": meta,
             "timezone": "IST (UTC+05:30)",
-            "summary": summary,
+            "summary": dashboard_summary,
+            "dashboard_summary": dashboard_summary,
+            "audit_summary": audit_summary,
             "total_returned": len(records),
             "records": records
         }
+
+    except (DatabaseConnectionError, pymysql.MySQLError):
+        raise
 
     except Exception as e:
         raise HTTPException(
@@ -1423,13 +1552,20 @@ def create_patient_recommendation(
                 )
             )
 
+        _authorize_db_patient(
+            payload.patient_id,
+            int(current_doctor["id"]),
+            require_exists=False
+        )
+
         saved = save_recommendation(
             patient_id=payload.patient_id,
             primary_recommendation=primary_rec,
             additional_recommendation=(
                 payload.additional_recommendation
             ),
-            status="Sent"
+            status="Sent",
+            doctor_id=int(current_doctor["id"])
         )
 
         return {
@@ -1441,7 +1577,7 @@ def create_patient_recommendation(
             "recommendation": saved
         }
 
-    except HTTPException:
+    except (HTTPException, DatabaseConnectionError, pymysql.MySQLError):
         raise
 
     except Exception as e:
@@ -1466,10 +1602,16 @@ def get_recommendations_for_patient(
 ):
 
     try:
+        _authorize_db_patient(
+            patient_id,
+            int(current_doctor["id"]),
+            require_exists=False
+        )
 
         recs = get_patient_recommendations(
             patient_id=patient_id,
-            limit=50
+            limit=50,
+            doctor_id=int(current_doctor["id"])
         )
 
         return {
@@ -1478,6 +1620,9 @@ def get_recommendations_for_patient(
             "total": len(recs),
             "recommendations": recs
         }
+
+    except (HTTPException, DatabaseConnectionError, pymysql.MySQLError):
+        raise
 
     except Exception as e:
         raise HTTPException(
@@ -1704,7 +1849,8 @@ def register_new_patient(
             patient_id=pid,
             encounter_id=enc_id,
             clinical_data=clinical_record,
-            patient_name=payload.patient_name
+            patient_name=payload.patient_name,
+            doctor_id=int(current_doctor["id"])
         )
 
         return {
@@ -1716,7 +1862,7 @@ def register_new_patient(
             "patient": saved_patient
         }
 
-    except HTTPException:
+    except (HTTPException, DatabaseConnectionError, pymysql.MySQLError):
         raise
 
     except Exception as e:
@@ -1764,15 +1910,12 @@ def create_patient_visit(
             detail="Patient ID must be a positive integer."
         )
 
-    # The patient must already exist in TiDB
-    if not patient_exists_in_db(patient_id):
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=(
-                f"Patient #{patient_id} does not exist "
-                "in TiDB Cloud. Register the patient first."
-            )
-        )
+    # The patient must already exist in TiDB and belong to the current doctor
+    _authorize_db_patient(
+        patient_id,
+        int(current_doctor["id"]),
+        require_exists=True
+    )
 
     # If a patient ID is also supplied in the body, it must match the URL
     if (
@@ -1820,7 +1963,8 @@ def create_patient_visit(
             patient_id=patient_id,
             encounter_id=enc_id,
             clinical_data=clinical_record,
-            patient_name=None
+            patient_name=None,
+            doctor_id=int(current_doctor["id"])
         )
 
         return {
@@ -1832,7 +1976,7 @@ def create_patient_visit(
             "visit": saved_visit
         }
 
-    except HTTPException:
+    except (HTTPException, DatabaseConnectionError, pymysql.MySQLError):
         raise
 
     except Exception as e:
@@ -1869,13 +2013,19 @@ def list_saved_patients(
 
     try:
 
-        patients = get_all_saved_patients(limit=limit)
+        patients = get_all_saved_patients(
+            limit=limit,
+            doctor_id=int(current_doctor["id"])
+        )
 
         return {
             "status": "success",
             "total": len(patients),
             "patients": patients
         }
+
+    except (DatabaseConnectionError, pymysql.MySQLError):
+        raise
 
     except Exception as e:
         raise HTTPException(
@@ -1910,6 +2060,11 @@ def list_patient_visits(
         )
 
     try:
+        _authorize_db_patient(
+            patient_id,
+            int(current_doctor["id"]),
+            require_exists=False
+        )
 
         visits = get_patient_visits(
             patient_id=patient_id,
@@ -1929,7 +2084,7 @@ def list_patient_visits(
             "visits": visits
         }
 
-    except HTTPException:
+    except (HTTPException, DatabaseConnectionError, pymysql.MySQLError):
         raise
 
     except Exception as e:
@@ -1958,6 +2113,12 @@ def get_saved_patient(
     If the patient is not in TiDB, searches the original hospital CSV.
     This endpoint does not generate a prediction or create a visit.
     """
+
+    _authorize_db_patient(
+        patient_id,
+        int(current_doctor["id"]),
+        require_exists=False
+    )
 
     db_patient = get_patient_by_id(patient_id, encounter_id=encounter_id)
 

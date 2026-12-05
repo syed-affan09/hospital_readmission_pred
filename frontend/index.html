@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Cava+ — Hospital Readmission Risk AI</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32' fill='none'><rect width='32' height='32' rx='8' fill='%230a192f'/><rect x='0.75' y='0.75' width='30.5' height='30.5' rx='7.25' stroke='%231e3a5f' stroke-width='1.2' fill='none'/><path d='M 19.6 10.4 A 7.6 7.6 0 1 0 19.6 21.6' stroke='%232dd4bf' stroke-width='2.8' stroke-linecap='round' fill='none'/><path d='M 19.5 16 h 5.8 M 22.4 13.1 v 5.8' stroke='%23ffffff' stroke-width='2.4' stroke-linecap='round'/></svg>">
-  <link rel="stylesheet" href="style.css?v=20261205">
+  <link rel="stylesheet" href="style.css?v=20261205-aura">
 </head>
 <body>
 
@@ -221,447 +221,652 @@
   </section>
 
   <!-- ========================================================================
-       VIEW 3: PROTECTED CLINICAL DASHBOARD (Three-Tab Workspace)
+       VIEW 3: PROTECTED CLINICAL DASHBOARD (Aura-Inspired Aqua Clinical Shell)
        ======================================================================== -->
   <div id="dashboard-view" class="dashboard-view hidden">
 
-  <!-- ========================================================================
-       CLEAN APPLICATION HEADER (Soft Light Theme, Logo, Doctor & Live Status)
-       ======================================================================== -->
-  <header class="app-header">
-    <div class="container header-inner">
-      <div class="brand-wrapper">
-        <div class="brand-logo-icon">
-          <svg viewBox="0 0 40 40" width="38" height="38" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <defs>
-              <linearGradient id="cava-bg" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stop-color="#0a192f"/>
-                <stop offset="100%" stop-color="#112948"/>
-              </linearGradient>
-              <linearGradient id="cava-teal" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stop-color="#2dd4bf"/>
-                <stop offset="100%" stop-color="#0d9488"/>
-              </linearGradient>
-            </defs>
-            <rect width="40" height="40" rx="10" fill="url(#cava-bg)"/>
-            <rect x="0.75" y="0.75" width="38.5" height="38.5" rx="9.25" stroke="#1e3a5f" stroke-width="1.5" fill="none"/>
-            <path d="M 24.5 13 A 9.5 9.5 0 1 0 24.5 27" stroke="url(#cava-teal)" stroke-width="3.5" stroke-linecap="round" fill="none"/>
-            <path d="M 24.5 20 H 31.5 M 28 16.5 V 23.5" stroke="#ffffff" stroke-width="2.8" stroke-linecap="round"/>
-          </svg>
-        </div>
-        <div class="brand-text">
-          <div class="brand-title">
-            <span class="brand-cava">Cava</span><span class="brand-plus">+</span>
-          </div>
-          <span class="brand-tagline">Clinical Readmission AI</span>
-        </div>
-      </div>
-
-      <div class="header-right-actions">
-        <div id="doctor-user-pill" class="doctor-user-pill hidden">
-          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
-            <circle cx="12" cy="7" r="4"/>
-          </svg>
-          <span id="doctor-user-name">Physician</span>
-        </div>
-
-        <!-- Strict Backend Connection Status Indicator -->
-        <div id="api-status-pill" class="api-status-pill">
-          <span id="api-status-dot" class="status-dot checking"></span>
-          <span id="api-status-text">Backend: Checking...</span>
-        </div>
-
-        <button type="button" id="btn-logout" class="btn-header-logout" onclick="CavaApp.handleLogout()" title="Sign out of Cava+">
-          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
-            <polyline points="16 17 21 12 16 7"/>
-            <line x1="21" y1="12" x2="9" y2="12"/>
-          </svg>
-          <span>Logout</span>
-        </button>
-      </div>
-    </div>
-  </header>
-
-  <!-- ========================================================================
-       HORIZONTAL THREE-TAB NAVIGATION BAR (Doctor Portal, AI Model, Audit Trail)
-       ======================================================================== -->
-  <nav class="portal-nav-bar">
-    <div class="container nav-tabs-container">
-      <button class="nav-tab-btn active" data-tab="doctor" onclick="CavaApp.switchTab('doctor')">
-        <span class="nav-tab-icon">
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M4.8 2.3A.3.3 0 1 0 5 2H4a2 2 0 0 0-2 2v5a6 6 0 0 0 6 6v0a6 6 0 0 0 6-6V4a2 2 0 0 0-2-2h-1a.2.2 0 1 0 .3.3"/>
-            <path d="M8 15v1a6 6 0 0 0 6 6v0a6 6 0 0 0 6-6v-4"/>
-            <circle cx="20" cy="10" r="2"/>
-          </svg>
-        </span>
-        <span class="nav-tab-label">Doctor Portal</span>
-      </button>
-
-      <button class="nav-tab-btn" data-tab="model" onclick="CavaApp.switchTab('model')">
-        <span class="nav-tab-icon">
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <line x1="4" y1="21" x2="4" y2="14"/>
-            <line x1="4" y1="10" x2="4" y2="3"/>
-            <line x1="12" y1="21" x2="12" y2="12"/>
-            <line x1="12" y1="8" x2="12" y2="3"/>
-            <line x1="20" y1="21" x2="20" y2="16"/>
-            <line x1="20" y1="12" x2="20" y2="3"/>
-            <line x1="1" y1="14" x2="7" y2="14"/>
-            <line x1="9" y1="8" x2="15" y2="8"/>
-            <line x1="17" y1="16" x2="23" y2="16"/>
-          </svg>
-        </span>
-        <span class="nav-tab-label">AI Model &amp; Prediction Insights</span>
-      </button>
-
-      <button class="nav-tab-btn" data-tab="audit" onclick="CavaApp.switchTab('audit')">
-        <span class="nav-tab-icon">
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <ellipse cx="12" cy="5" rx="9" ry="3"/>
-            <path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/>
-            <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/>
-          </svg>
-        </span>
-        <span class="nav-tab-label">SQL Database Audit Trail</span>
-      </button>
-    </div>
-  </nav>
-
-  <!-- ========================================================================
-       MAIN TABBED VIEWS CONTAINER
-       ======================================================================== -->
-  <main class="main-content">
-    <div class="container">
+    <div class="aura-app-frame">
+      <!-- Mobile Sidebar Backdrop -->
+      <div id="sidebar-backdrop" class="aura-sidebar-backdrop hidden" onclick="CavaApp.toggleSidebar(false)"></div>
 
       <!-- ====================================================================
-           TAB 1: DOCTOR PORTAL
+           LEFT VERTICAL SIDEBAR NAVIGATION
            ==================================================================== -->
-      <section id="tab-doctor" class="tab-view active">
-        <!-- Section Title & Subheader -->
-        <div class="view-header-strip mb-6">
-          <div>
-            <h1 class="view-title">Doctor Portal &bull; Clinical Patient Directory</h1>
-            <p class="view-subtitle">Retrieve patient records by Patient ID, register new patients to the database, and evaluate 30-day readmission risk across devices.</p>
-          </div>
-          <div class="flex items-center gap-2 flex-wrap">
-            <button type="button" class="btn btn-teal btn-sm flex items-center gap-2" id="btn-open-add-patient" onclick="CavaApp.openAddPatientModal()">
-              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-                <line x1="12" y1="5" x2="12" y2="19"/>
-                <line x1="5" y1="12" x2="19" y2="12"/>
+      <aside id="app-sidebar" class="aura-sidebar" aria-label="Primary Clinical Navigation">
+        <!-- Brand Header -->
+        <div class="aura-sidebar-brand">
+          <div class="brand-wrapper">
+            <div class="brand-logo-icon">
+              <svg viewBox="0 0 40 40" width="38" height="38" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <defs>
+                  <linearGradient id="cava-bg" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stop-color="#0a192f"/>
+                    <stop offset="100%" stop-color="#112948"/>
+                  </linearGradient>
+                  <linearGradient id="cava-teal" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stop-color="#38bdf8"/>
+                    <stop offset="100%" stop-color="#06b6d4"/>
+                  </linearGradient>
+                </defs>
+                <rect width="40" height="40" rx="11" fill="url(#cava-bg)"/>
+                <rect x="0.75" y="0.75" width="38.5" height="38.5" rx="10.25" stroke="#38bdf8" stroke-opacity="0.35" stroke-width="1.5" fill="none"/>
+                <path d="M 24.5 13 A 9.5 9.5 0 1 0 24.5 27" stroke="url(#cava-teal)" stroke-width="3.5" stroke-linecap="round" fill="none"/>
+                <path d="M 24.5 20 H 31.5 M 28 16.5 V 23.5" stroke="#ffffff" stroke-width="2.8" stroke-linecap="round"/>
               </svg>
+            </div>
+            <div class="brand-text">
+              <div class="brand-title">
+                <span class="brand-cava">Cava</span><span class="brand-plus">+</span>
+              </div>
+              <span class="brand-tagline">Clinical Readmission AI</span>
+            </div>
+          </div>
+
+          <button type="button" class="aura-sidebar-close-btn" onclick="CavaApp.toggleSidebar(false)" aria-label="Close navigation menu">&times;</button>
+        </div>
+
+        <!-- Primary Menu Group -->
+        <div class="aura-nav-section">
+          <div class="aura-nav-group-label">Menu</div>
+          <nav class="aura-nav-list">
+            <button type="button" class="nav-tab-btn aura-nav-item active" data-tab="doctor" onclick="CavaApp.switchTab('doctor')">
+              <span class="nav-tab-icon aura-nav-icon">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="3" y="3" width="7" height="7" rx="1.5"/>
+                  <rect x="14" y="3" width="7" height="7" rx="1.5"/>
+                  <rect x="3" y="14" width="7" height="7" rx="1.5"/>
+                  <rect x="14" y="14" width="7" height="7" rx="1.5"/>
+                </svg>
+              </span>
+              <span class="nav-tab-label">Dashboard &amp; Patients</span>
+            </button>
+
+            <button type="button" class="nav-tab-btn aura-nav-item" data-tab="model" onclick="CavaApp.switchTab('model')">
+              <span class="nav-tab-icon aura-nav-icon">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M22 12h-4l-3 9L9 3l-3 9H2"/>
+                </svg>
+              </span>
+              <span class="nav-tab-label">AI Model &amp; Insights</span>
+            </button>
+
+            <button type="button" class="nav-tab-btn aura-nav-item" data-tab="audit" onclick="CavaApp.switchTab('audit')">
+              <span class="nav-tab-icon aura-nav-icon">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <ellipse cx="12" cy="5" rx="9" ry="3"/>
+                  <path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/>
+                  <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/>
+                </svg>
+              </span>
+              <span class="nav-tab-label">SQL Audit Trail</span>
+              <span id="sidebar-audit-badge" class="aura-nav-badge">0</span>
+            </button>
+          </nav>
+        </div>
+
+        <!-- Secondary Clinical Actions Group -->
+        <div class="aura-nav-section">
+          <div class="aura-nav-group-label">Clinical Actions</div>
+          <div class="aura-nav-list">
+            <button type="button" class="aura-nav-item aura-action-item" onclick="CavaApp.openAddPatientModal(); CavaApp.toggleSidebar(false);">
+              <span class="aura-nav-icon">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
+                  <circle cx="8.5" cy="7" r="4"/>
+                  <line x1="20" y1="8" x2="20" y2="14"/>
+                  <line x1="23" y1="11" x2="17" y2="11"/>
+                </svg>
+              </span>
               <span>Register New Patient</span>
             </button>
-            <button type="button" class="btn btn-navy-outline btn-sm flex items-center gap-2" id="btn-open-add-visit" onclick="CavaApp.openAddVisitModal()">
-              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-                <line x1="12" y1="5" x2="12" y2="19"/>
-                <line x1="5" y1="12" x2="19" y2="12"/>
-              </svg>
+
+            <button type="button" class="aura-nav-item aura-action-item" onclick="CavaApp.openAddVisitModal(); CavaApp.toggleSidebar(false);">
+              <span class="aura-nav-icon">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="3" y="4" width="18" height="18" rx="2" ry="2"/>
+                  <line x1="16" y1="2" x2="16" y2="6"/>
+                  <line x1="8" y1="2" x2="8" y2="6"/>
+                  <line x1="12" y1="11" x2="12" y2="17"/>
+                  <line x1="9" y1="14" x2="15" y2="14"/>
+                </svg>
+              </span>
               <span>Register New Visit</span>
             </button>
-            <span class="badge badge-teal">Live Inference Engine</span>
           </div>
         </div>
 
-        <!-- Prominent Patient Search Box -->
-        <div class="patient-search-card mb-6">
-          <div class="search-card-header mb-3">
-            <h2 class="search-card-title">Patient ID Search &amp; Risk Evaluation</h2>
-            <p class="search-card-desc">Enter any Patient ID (from <code>diabetic_data.csv</code> or newly saved database patients) to retrieve clinical records and run the ML readmission pipeline.</p>
+        <!-- Sidebar Bottom: Live Status & Physician Profile -->
+        <div class="aura-sidebar-footer">
+          <div id="api-status-pill" class="api-status-pill aura-status-pill">
+            <span id="api-status-dot" class="status-dot checking"></span>
+            <span id="api-status-text">Backend: Checking...</span>
           </div>
 
-          <form id="doctor-search-form" class="search-input-wrapper">
-            <div class="search-input-inner">
-              <span class="search-icon-box">
-                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <div class="aura-doctor-card">
+            <div id="doctor-user-pill" class="doctor-user-pill hidden">
+              <span class="aura-doctor-avatar" id="doctor-avatar-initials">DR</span>
+              <div class="aura-doctor-meta">
+                <span id="doctor-user-name" class="aura-doctor-name">Physician</span>
+                <span id="doctor-user-specialty" class="aura-doctor-role">Attending Clinician</span>
+              </div>
+            </div>
+
+            <button type="button" id="btn-logout" class="btn-header-logout aura-logout-btn" onclick="CavaApp.handleLogout()" title="Sign out of Cava+">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
+                <polyline points="16 17 21 12 16 7"/>
+                <line x1="21" y1="12" x2="9" y2="12"/>
+              </svg>
+              <span>Logout</span>
+            </button>
+          </div>
+        </div>
+      </aside>
+
+      <!-- ====================================================================
+           RIGHT MAIN WORKSPACE SHELL
+           ==================================================================== -->
+      <div class="aura-workspace-column">
+
+        <!-- Workspace Top Bar (Page Heading + Quick Patient Search + Quick Actions) -->
+        <header class="app-header aura-topbar">
+          <div class="aura-topbar-inner">
+            <div class="aura-topbar-left">
+              <button type="button" class="aura-mobile-menu-btn" onclick="CavaApp.toggleSidebar(true)" aria-label="Open navigation menu">
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <line x1="3" y1="6" x2="21" y2="6"/>
+                  <line x1="3" y1="12" x2="21" y2="12"/>
+                  <line x1="3" y1="18" x2="21" y2="18"/>
+                </svg>
+              </button>
+              <div>
+                <h1 id="workspace-page-title" class="aura-page-title">Dashboard</h1>
+                <p id="workspace-page-subtitle" class="aura-page-subtitle">Clinical Readmission Risk &amp; Patient Telemetry</p>
+              </div>
+            </div>
+
+            <div class="aura-topbar-right">
+              <form id="topbar-quick-search-form" class="aura-topbar-search" onsubmit="CavaApp.handleTopbarSearch(event)">
+                <svg class="aura-topbar-search-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                   <circle cx="11" cy="11" r="8"/>
                   <line x1="21" y1="21" x2="16.65" y2="16.65"/>
                 </svg>
-              </span>
-              <input type="number" id="search-patient-id" class="form-control search-input-field" placeholder="Enter Patient ID (e.g. 8222157)" required min="1">
-            </div>
-            <button type="submit" class="btn btn-teal btn-search" id="search-submit-btn">
-              Evaluate Risk &rarr;
-            </button>
-            <button type="button" class="btn btn-secondary btn-search-history" id="btn-view-visit-history" onclick="CavaApp.viewPatientHistoryFromSearch()">
-              View Visit History
-            </button>
-          </form>
+                <input type="number" id="topbar-patient-search-input" class="aura-topbar-search-input" placeholder="Search by Patient ID (e.g. 8222157)" min="1">
+              </form>
 
-          <!-- 1-Click Quick Sample Patient Chips -->
-          <div class="quick-samples-wrapper mt-4">
-            <span class="quick-samples-label">Quick Test Sample IDs:</span>
-            <div class="quick-samples-chips">
-              <button type="button" class="sample-chip" onclick="CavaApp.loadPatient(8222157)">
-                <span class="chip-id">#8222157</span>
-                <span class="chip-meta">Female &bull; Stay 1d &bull; Age [0-10)</span>
+              <button type="button" class="btn btn-teal btn-sm aura-pill-btn" id="btn-open-add-patient" onclick="CavaApp.openAddPatientModal()">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                  <line x1="12" y1="5" x2="12" y2="19"/>
+                  <line x1="5" y1="12" x2="19" y2="12"/>
+                </svg>
+                <span>New Patient</span>
               </button>
-              <button type="button" class="sample-chip" onclick="CavaApp.loadPatient(85504905)">
-                <span class="chip-id">#85504905</span>
-                <span class="chip-meta">Female &bull; Stay 7d &bull; Age [40-50)</span>
-              </button>
-              <button type="button" class="sample-chip" onclick="CavaApp.loadPatient(55629189)">
-                <span class="chip-id">#55629189</span>
-                <span class="chip-meta">Female &bull; Stay 3d &bull; Age [10-20)</span>
-              </button>
-              <button type="button" class="sample-chip" onclick="CavaApp.loadPatient(86047875)">
-                <span class="chip-id">#86047875</span>
-                <span class="chip-meta">Female &bull; Stay 2d &bull; Age [20-30)</span>
+              <button type="button" class="btn btn-navy-outline btn-sm aura-pill-btn" id="btn-open-add-visit" onclick="CavaApp.openAddVisitModal()">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                  <line x1="12" y1="5" x2="12" y2="19"/>
+                  <line x1="5" y1="12" x2="19" y2="12"/>
+                </svg>
+                <span>New Visit</span>
               </button>
             </div>
           </div>
+        </header>
 
-          <!-- Saved Database Patients (Cross-Device Sync) -->
-          <div id="saved-patients-section" class="saved-patients-wrapper mt-4 pt-3 border-t border-slate-200">
-            <div class="flex items-center justify-between mb-2">
-              <div class="flex items-center gap-2">
-                <span class="quick-samples-label">Saved Database Patients (Cross-Device):</span>
-                <span id="saved-patients-count" class="badge badge-neutral text-xs">0 Saved</span>
-              </div>
-              <button type="button" class="btn btn-secondary btn-xs" onclick="CavaApp.refreshSavedPatients(true)" title="Sync saved patients from database">
-                Refresh List
-              </button>
-            </div>
-            <div id="saved-patients-chips" class="quick-samples-chips">
-              <span class="text-xs text-muted">No custom patients saved yet. Click &ldquo;+ Add New Patient&rdquo; to register one.</span>
-            </div>
-          </div>
-        </div>
+        <!-- ==================================================================
+             MAIN TABBED VIEWS CONTAINER
+             ================================================================== -->
+        <main class="main-content aura-main-content">
+          <div class="aura-content-container">
 
-        <!-- Loading Spinner Container -->
-        <div id="patient-loading" class="text-center py-12 hidden">
-          <div class="circular-spinner">
-            <svg viewBox="0 0 50 50" width="40" height="40">
-              <circle cx="25" cy="25" r="20" fill="none" stroke="#e2e8f0" stroke-width="4"></circle>
-              <circle cx="25" cy="25" r="20" fill="none" stroke="var(--color-teal)" stroke-width="4" stroke-dasharray="80" stroke-dashoffset="60" stroke-linecap="round"></circle>
-            </svg>
-          </div>
-          <div class="text-sm text-muted mt-3">Retrieving inpatient encounter records and executing ML pipeline...</div>
-        </div>
+            <!-- ==============================================================
+                 TAB 1: DOCTOR PORTAL & CLINICAL OVERVIEW
+                 ============================================================== -->
+            <section id="tab-doctor" class="tab-view active">
 
-        <!-- Error Alert Container -->
-        <div id="patient-error" class="alert alert-danger hidden mb-6"></div>
+              <!-- HERO ROW: Luminous Aqua Welcome Banner + Two Live KPI Cards -->
+              <div class="aura-hero-grid mb-6">
+                <div class="aura-hero-banner">
+                  <div class="aura-hero-content">
+                    <div class="aura-welcome-pill">
+                      <span class="aura-welcome-wave" aria-hidden="true">&#x1F44B;</span>
+                      <span id="hero-welcome-doctor">Welcome, Physician</span>
+                    </div>
+                    <h2 class="aura-hero-headline">Monitor Patient Risk!</h2>
+                    <p class="aura-hero-sub">
+                      Here&rsquo;s your 30-day hospital readmission telemetry &amp; explainable clinical decision workspace at a glance.
+                    </p>
+                    <div class="aura-hero-actions">
+                      <button type="button" class="aura-hero-cta-primary" onclick="CavaApp.loadPatient(85504905)">
+                        <span>Run Live Demo Evaluation</span>
+                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                          <line x1="5" y1="12" x2="19" y2="12"/>
+                          <polyline points="12 5 19 12 12 19"/>
+                        </svg>
+                      </button>
+                      <button type="button" class="aura-hero-cta-ghost" onclick="CavaApp.switchTab('model')">
+                        <span>Open AI Simulator</span>
+                      </button>
+                    </div>
+                  </div>
 
-        <!-- Complete Loaded Patient File Container -->
-        <div id="patient-content" class="hidden">
-          <!-- Dynamic Prediction Result Card (Rendered via CavaApp.renderPredictionResult) -->
-          <div id="patient-prediction-card"></div>
-
-          <!-- Multiple Visit History Card (Shown for TiDB Database Patients) -->
-          <div id="patient-visit-history-card" class="card mb-6 hidden">
-            <div class="card-header">
-              <div>
-                <div class="flex items-center gap-2">
-                  <h3 class="card-title">Patient Visit History &amp; Encounters &bull; Patient #<span id="visit-history-patient-id">-</span></h3>
-                  <span id="visit-history-count-badge" class="badge badge-teal">0 Visits</span>
-                </div>
-                <p class="text-xs text-muted mt-1">
-                  Select any encounter to inspect its clinical record or evaluate its 30-day readmission risk independently.
-                </p>
-              </div>
-              <button type="button" class="btn btn-teal btn-sm" id="btn-visit-history-add-new" onclick="CavaApp.openAddVisitModalForActivePatient()">
-                + Register New Visit
-              </button>
-            </div>
-            <div class="card-body p-0">
-              <div class="table-responsive">
-                <table class="table visit-history-table">
-                  <thead>
-                    <tr>
-                      <th>Encounter ID</th>
-                      <th>Length of Stay</th>
-                      <th>Primary Diagnosis</th>
-                      <th>Recorded At (IST)</th>
-                      <th>Status</th>
-                      <th>Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody id="visit-history-table-body"></tbody>
-                </table>
-              </div>
-            </div>
-          </div>
-
-          <!-- Structured Patient Details (Organized into Demographics, Admission, Clinical Cards) -->
-          <div class="section-grid-3 mb-6">
-            <!-- Card 1: Patient Information -->
-            <div class="card patient-dossier-card">
-              <div class="card-header">
-                <div class="flex items-center gap-2">
-                  <span class="dossier-card-icon text-primary">
-                    <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                      <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
-                      <circle cx="12" cy="7" r="4"/>
+                  <!-- Clean Clinical Doctor & Pulse SVG Illustration -->
+                  <div class="aura-hero-illustration" aria-hidden="true">
+                    <div class="aura-hero-orb"></div>
+                    <svg viewBox="0 0 220 190" width="210" height="180" fill="none" xmlns="http://www.w3.org/2000/svg">
+                      <!-- Floating Clipboard / Telemetry Card -->
+                      <rect x="24" y="28" width="110" height="134" rx="18" fill="rgba(255,255,255,0.92)" stroke="rgba(255,255,255,0.95)" stroke-width="2"/>
+                      <rect x="44" y="46" width="52" height="8" rx="4" fill="#bae6fd"/>
+                      <rect x="44" y="62" width="70" height="6" rx="3" fill="#e0f2fe"/>
+                      <!-- ECG Pulse Wave -->
+                      <path d="M 38 98 H 58 L 66 78 L 76 116 L 86 88 L 94 98 H 120" stroke="#06b6d4" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+                      <rect x="44" y="128" width="44" height="16" rx="8" fill="#cffafe"/>
+                      <circle cx="54" cy="136" r="4" fill="#0891b2"/>
+                      <!-- Friendly Clinician Badge -->
+                      <circle cx="154" cy="74" r="34" fill="#ffffff" stroke="#a5f3fc" stroke-width="3"/>
+                      <circle cx="154" cy="64" r="14" fill="#0f2744"/>
+                      <path d="M 140 62 C 140 53, 168 53, 168 62" fill="#1e3a5f"/>
+                      <circle cx="154" cy="66" r="11" fill="#fde6d8"/>
+                      <circle cx="150" cy="65" r="1.5" fill="#0f2744"/>
+                      <circle cx="158" cy="65" r="1.5" fill="#0f2744"/>
+                      <path d="M 150 70 Q 154 73 158 70" stroke="#0f2744" stroke-width="1.5" stroke-linecap="round"/>
+                      <path d="M 132 102 C 132 87, 176 87, 176 102" fill="#e0f7ff" stroke="#06b6d4" stroke-width="2.5"/>
+                      <!-- Stethoscope + Heart Pill -->
+                      <circle cx="176" cy="134" r="22" fill="#ffffff" stroke="#67e8f9" stroke-width="2.5"/>
+                      <path d="M 176 142 C 176 142 167 136 167 130.5 A 4.5 4.5 0 0 1 176 129 A 4.5 4.5 0 0 1 185 130.5 C 185 136 176 142 176 142 Z" fill="#06b6d4"/>
                     </svg>
-                  </span>
-                  <h3 class="card-title">Patient Profile</h3>
+                  </div>
                 </div>
-                <span class="badge badge-neutral">Demographics</span>
-              </div>
-              <div class="card-body">
-                <div class="info-stat-row">
-                  <span class="stat-label">Patient ID:</span>
-                  <span class="stat-value font-bold" id="doc-patient-id">-</span>
-                </div>
-                <div class="info-stat-row">
-                  <span class="stat-label">Encounter ID:</span>
-                  <span class="stat-value" id="doc-encounter-id">-</span>
-                </div>
-                <div class="info-stat-row">
-                  <span class="stat-label">Gender:</span>
-                  <span class="stat-value" id="doc-gender">-</span>
-                </div>
-                <div class="info-stat-row">
-                  <span class="stat-label">Age Bracket:</span>
-                  <span class="stat-value" id="doc-age">-</span>
-                </div>
-                <div class="info-stat-row">
-                  <span class="stat-label">Race / Ethnicity:</span>
-                  <span class="stat-value" id="doc-race">-</span>
-                </div>
-                <div class="info-stat-row">
-                  <span class="stat-label">Weight Status:</span>
-                  <span class="stat-value" id="doc-weight">-</span>
-                </div>
-              </div>
-            </div>
 
-            <!-- Card 2: Admission Information -->
-            <div class="card patient-dossier-card">
-              <div class="card-header">
-                <div class="flex items-center gap-2">
-                  <span class="dossier-card-icon text-teal">
-                    <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                      <rect x="3" y="4" width="18" height="18" rx="2" ry="2"/>
-                      <line x1="16" y1="2" x2="16" y2="6"/>
-                      <line x1="8" y1="2" x2="8" y2="6"/>
-                      <line x1="3" y1="10" x2="21" y2="10"/>
-                    </svg>
-                  </span>
-                  <h3 class="card-title">Hospital Stay</h3>
-                </div>
-                <span class="badge badge-neutral">Encounter</span>
-              </div>
-              <div class="card-body">
-                <div class="info-stat-row">
-                  <span class="stat-label">Admission Type ID:</span>
-                  <span class="stat-value" id="doc-admission-type">-</span>
-                </div>
-                <div class="info-stat-row">
-                  <span class="stat-label">Admission Source ID:</span>
-                  <span class="stat-value" id="doc-admission-source">-</span>
-                </div>
-                <div class="info-stat-row">
-                  <span class="stat-label">Discharge Disposition:</span>
-                  <span class="stat-value" id="doc-discharge-disp">-</span>
-                </div>
-                <div class="info-stat-row">
-                  <span class="stat-label">Time in Hospital:</span>
-                  <span class="stat-value font-bold" id="doc-time-hospital">-</span>
-                </div>
-                <div class="info-stat-row">
-                  <span class="stat-label">Payer Code:</span>
-                  <span class="stat-value" id="doc-payer-code">-</span>
-                </div>
-                <div class="info-stat-row">
-                  <span class="stat-label">Medical Specialty:</span>
-                  <span class="stat-value" id="doc-medical-specialty">-</span>
-                </div>
-              </div>
-            </div>
+                <!-- Right Side KPI Cards (Live Synced with Audit & Saved Patients) -->
+                <div class="aura-kpi-stack">
+                  <div class="aura-kpi-card">
+                    <div class="aura-kpi-icon aura-kpi-icon-sky">
+                      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/>
+                        <circle cx="9" cy="7" r="4"/>
+                        <path d="M22 21v-2a4 4 0 0 0-3-3.87"/>
+                        <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+                      </svg>
+                    </div>
+                    <div class="aura-kpi-body">
+                      <div class="aura-kpi-value" id="hero-kpi-total">0</div>
+                      <div class="aura-kpi-label">Unique Patients Evaluated</div>
+                      <div class="aura-kpi-trend trend-up" id="hero-kpi-low-sub">
+                        <span>&#8593;</span> <span id="hero-kpi-low-count">0</span> (<span id="hero-kpi-low-pct">0%</span>) Low Risk Cohort
+                      </div>
+                    </div>
+                  </div>
 
-            <!-- Card 3: Medical Information -->
-            <div class="card patient-dossier-card">
-              <div class="card-header">
-                <div class="flex items-center gap-2">
-                  <span class="dossier-card-icon text-primary">
-                    <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                      <path d="M22 12h-4l-3 9L9 3l-3 9H2"/>
-                    </svg>
-                  </span>
-                  <h3 class="card-title">Clinical Telemetry</h3>
-                </div>
-                <span class="badge badge-neutral">Indicators</span>
-              </div>
-              <div class="card-body">
-                <div class="info-stat-row">
-                  <span class="stat-label">Primary Diagnosis (ICD-9):</span>
-                  <span class="stat-value font-bold" id="doc-diag-1">-</span>
-                </div>
-                <div class="info-stat-row">
-                  <span class="stat-label">Secondary Diagnosis:</span>
-                  <span class="stat-value" id="doc-diag-2">-</span>
-                </div>
-                <div class="info-stat-row">
-                  <span class="stat-label">Total Diagnoses:</span>
-                  <span class="stat-value" id="doc-num-diagnoses">-</span>
-                </div>
-                <div class="info-stat-row">
-                  <span class="stat-label">Lab Procedures:</span>
-                  <span class="stat-value" id="doc-num-labs">-</span>
-                </div>
-                <div class="info-stat-row">
-                  <span class="stat-label">Non-Lab Procedures:</span>
-                  <span class="stat-value" id="doc-num-procedures">-</span>
-                </div>
-                <div class="info-stat-row">
-                  <span class="stat-label">Distinct Medications:</span>
-                  <span class="stat-value font-bold" id="doc-num-meds">-</span>
+                  <div class="aura-kpi-card">
+                    <div class="aura-kpi-icon aura-kpi-icon-cyan">
+                      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M22 12h-4l-3 9L9 3l-3 9H2"/>
+                      </svg>
+                    </div>
+                    <div class="aura-kpi-body">
+                      <div class="aura-kpi-value" id="hero-kpi-saved">0</div>
+                      <div class="aura-kpi-label">Saved DB Patients</div>
+                      <div class="aura-kpi-trend trend-alert" id="hero-kpi-high-sub">
+                        <span>&#8226;</span> <span id="hero-kpi-avgrisk">0.0%</span> Avg Risk &bull; <span id="hero-kpi-high-count">0</span> (<span id="hero-kpi-high-pct">0%</span>) High Risk
+                      </div>
+                    </div>
+                  </div>
                 </div>
               </div>
-            </div>
-          </div>
 
-          <!-- 50 Clinical Dataset Fields Section (Collapsible Accordion, Hidden by Default) -->
-          <div class="card mb-6 clinical-accordion-card" id="clinical-fields-accordion">
-            <div class="card-header accordion-header-bar">
-              <div>
-                <h3 class="card-title">Comprehensive 50-Field Clinical Dataset Dossier</h3>
-                <p class="text-xs text-muted mt-1">
-                  Examines all available clinical fields for Patient ID #<span id="fields-patient-id">-</span> on demand.
-                </p>
+              <!-- CLINICAL OVERVIEW CHARTS ROW (Concentric Risk Ring + Smooth Trend Area Chart) -->
+              <div class="aura-charts-grid mb-6">
+                <!-- Left Chart Card: Cohort Risk Breakdown Ring -->
+                <div class="card aura-chart-card">
+                  <div class="aura-chart-header">
+                    <div>
+                      <h3 class="card-title">Cohort Risk Split</h3>
+                      <p class="text-xs text-muted mt-0.5">Latest prediction per unique patient vs 46% cutoff</p>
+                    </div>
+                    <span class="badge badge-teal">Doctor Scope</span>
+                  </div>
+                  <div class="aura-donut-layout">
+                    <div id="overview-risk-donut" class="aura-donut-svg-wrap">
+                      <!-- Rendered dynamically by CavaApp.renderOverviewAnalytics() -->
+                    </div>
+                    <div class="aura-donut-legend">
+                      <div class="aura-legend-item">
+                        <span class="aura-legend-dot dot-sky"></span>
+                        <div>
+                          <div class="aura-legend-label">Low Risk (&lt;46%)</div>
+                          <div class="aura-legend-val" id="donut-low-count">0 patients (0%)</div>
+                        </div>
+                      </div>
+                      <div class="aura-legend-item">
+                        <span class="aura-legend-dot dot-rose"></span>
+                        <div>
+                          <div class="aura-legend-label">High Risk (&ge;46%)</div>
+                          <div class="aura-legend-val" id="donut-high-count">0 patients (0%)</div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Right Chart Card: Readmission Risk Trend Overview -->
+                <div class="card aura-chart-card">
+                  <div class="aura-chart-header">
+                    <div>
+                      <h3 class="card-title">Readmission Risk Trend</h3>
+                      <p class="text-xs text-muted mt-0.5">Latest risk per unique patient with 46% clinical threshold</p>
+                    </div>
+                    <select id="overview-trend-filter" class="aura-chart-select" onchange="CavaApp.renderOverviewAnalytics()">
+                      <option value="10" selected>Recent 10</option>
+                      <option value="20">Recent 20</option>
+                      <option value="high">High Risk Only</option>
+                    </select>
+                  </div>
+                  <div id="overview-trend-chart" class="aura-trend-chart-wrap">
+                    <!-- Rendered dynamically by CavaApp.renderOverviewAnalytics() -->
+                  </div>
+                </div>
               </div>
-              <div class="flex items-center gap-2 flex-wrap">
-                <span id="fields-count-badge" class="badge badge-teal">50 Fields</span>
-                <button
-                  type="button"
-                  id="btn-toggle-50-fields"
-                  class="btn btn-secondary btn-sm accordion-toggle-btn"
-                  aria-expanded="false"
-                  aria-controls="clinical-fields-accordion-body"
-                  onclick="CavaApp.toggle50Fields()"
-                >
-                  <span id="toggle-50-fields-label">View Complete Clinical Dataset</span>
-                  <svg class="accordion-chevron" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                    <polyline points="6 9 12 15 18 9"/>
+
+              <!-- Prominent Patient Search Box -->
+              <div class="patient-search-card aura-search-card mb-6">
+                <div class="search-card-header flex items-center justify-between flex-wrap gap-2 mb-3">
+                  <div>
+                    <h2 class="search-card-title">Patient ID Search &amp; Risk Evaluation</h2>
+                    <p class="search-card-desc">Enter any Patient ID (from <code>diabetic_data.csv</code> or saved database patients) to retrieve clinical records and run the ML readmission pipeline.</p>
+                  </div>
+                  <span class="badge badge-teal">Live Inference Engine</span>
+                </div>
+
+                <form id="doctor-search-form" class="search-input-wrapper">
+                  <div class="search-input-inner">
+                    <span class="search-icon-box">
+                      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="11" cy="11" r="8"/>
+                        <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+                      </svg>
+                    </span>
+                    <input type="number" id="search-patient-id" class="form-control search-input-field" placeholder="Enter Patient ID (e.g. 8222157)" required min="1">
+                  </div>
+                  <button type="submit" class="btn btn-teal btn-search" id="search-submit-btn">
+                    Evaluate Risk &rarr;
+                  </button>
+                  <button type="button" class="btn btn-secondary btn-search-history" id="btn-view-visit-history" onclick="CavaApp.viewPatientHistoryFromSearch()">
+                    View Visit History
+                  </button>
+                </form>
+
+                <!-- 1-Click Quick Sample Patient Chips -->
+                <div class="quick-samples-wrapper mt-4">
+                  <span class="quick-samples-label">Quick Test Sample IDs:</span>
+                  <div class="quick-samples-chips">
+                    <button type="button" class="sample-chip" onclick="CavaApp.loadPatient(8222157)">
+                      <span class="chip-id">#8222157</span>
+                      <span class="chip-meta">Female &bull; Stay 1d &bull; Age [0-10)</span>
+                    </button>
+                    <button type="button" class="sample-chip" onclick="CavaApp.loadPatient(85504905)">
+                      <span class="chip-id">#85504905</span>
+                      <span class="chip-meta">Female &bull; Stay 7d &bull; Age [40-50)</span>
+                    </button>
+                    <button type="button" class="sample-chip" onclick="CavaApp.loadPatient(55629189)">
+                      <span class="chip-id">#55629189</span>
+                      <span class="chip-meta">Female &bull; Stay 3d &bull; Age [10-20)</span>
+                    </button>
+                    <button type="button" class="sample-chip" onclick="CavaApp.loadPatient(86047875)">
+                      <span class="chip-id">#86047875</span>
+                      <span class="chip-meta">Female &bull; Stay 2d &bull; Age [20-30)</span>
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Saved Database Patients (Cross-Device Sync) -->
+                <div id="saved-patients-section" class="saved-patients-wrapper mt-4 pt-3 border-t border-slate-200">
+                  <div class="flex items-center justify-between mb-2">
+                    <div class="flex items-center gap-2">
+                      <span class="quick-samples-label">Saved Database Patients (Cross-Device):</span>
+                      <span id="saved-patients-count" class="badge badge-neutral text-xs">0 Saved</span>
+                    </div>
+                    <button type="button" class="btn btn-secondary btn-xs" onclick="CavaApp.refreshSavedPatients(true)" title="Sync saved patients from database">
+                      Refresh List
+                    </button>
+                  </div>
+                  <div id="saved-patients-chips" class="quick-samples-chips">
+                    <span class="text-xs text-muted">No custom patients saved yet. Click &ldquo;+ New Patient&rdquo; to register one.</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Loading Spinner Container -->
+              <div id="patient-loading" class="text-center py-12 hidden">
+                <div class="circular-spinner">
+                  <svg viewBox="0 0 50 50" width="40" height="40">
+                    <circle cx="25" cy="25" r="20" fill="none" stroke="#bae6fd" stroke-width="4"></circle>
+                    <circle cx="25" cy="25" r="20" fill="none" stroke="#0ea5e9" stroke-width="4" stroke-dasharray="80" stroke-dashoffset="60" stroke-linecap="round"></circle>
                   </svg>
-                </button>
-              </div>
-            </div>
-            <div id="clinical-fields-accordion-body" class="card-body hidden">
-              <div class="fields-filter-bar">
-                <div class="tabs-nav mb-0">
-                  <button class="tab-btn fields-tab-btn active" data-category="all">All (50)</button>
-                  <button class="tab-btn fields-tab-btn" data-category="demographics">Demographics (6)</button>
-                  <button class="tab-btn fields-tab-btn" data-category="admission">Admission (6)</button>
-                  <button class="tab-btn fields-tab-btn" data-category="utilization">Utilization (6)</button>
-                  <button class="tab-btn fields-tab-btn" data-category="diagnoses">Diagnoses &amp; Labs (6)</button>
-                  <button class="tab-btn fields-tab-btn" data-category="medications">Medications (23)</button>
-                  <button class="tab-btn fields-tab-btn" data-category="treatment">Treatment (3)</button>
                 </div>
-
-                <div class="fields-search-box">
-                  <input type="text" id="fields-search-input" class="form-control" placeholder="Search fields (e.g. insulin, age, diag)...">
-                </div>
+                <div class="text-sm text-muted mt-3">Retrieving inpatient encounter records and executing ML pipeline...</div>
               </div>
 
-              <div id="clinical-fields-grid" class="clinical-fields-grid mt-4"></div>
-            </div>
-          </div>
-        </div>
-      </section>
+              <!-- Error Alert Container -->
+              <div id="patient-error" class="alert alert-danger hidden mb-6"></div>
+
+              <!-- Complete Loaded Patient File Container -->
+              <div id="patient-content" class="hidden">
+                <!-- Dynamic Prediction Result Card (Rendered via CavaApp.renderPredictionResult) -->
+                <div id="patient-prediction-card"></div>
+
+                <!-- Multiple Visit History Card (Shown for TiDB Database Patients) -->
+                <div id="patient-visit-history-card" class="card mb-6 hidden">
+                  <div class="card-header">
+                    <div>
+                      <div class="flex items-center gap-2">
+                        <h3 class="card-title">Patient Visit History &amp; Encounters &bull; Patient #<span id="visit-history-patient-id">-</span></h3>
+                        <span id="visit-history-count-badge" class="badge badge-teal">0 Visits</span>
+                      </div>
+                      <p class="text-xs text-muted mt-1">
+                        Select any encounter to inspect its clinical record or evaluate its 30-day readmission risk independently.
+                      </p>
+                    </div>
+                    <button type="button" class="btn btn-teal btn-sm" id="btn-visit-history-add-new" onclick="CavaApp.openAddVisitModalForActivePatient()">
+                      + Register New Visit
+                    </button>
+                  </div>
+                  <div class="card-body p-0">
+                    <div class="table-responsive">
+                      <table class="table visit-history-table">
+                        <thead>
+                          <tr>
+                            <th>Encounter ID</th>
+                            <th>Length of Stay</th>
+                            <th>Primary Diagnosis</th>
+                            <th>Recorded At (IST)</th>
+                            <th>Status</th>
+                            <th>Actions</th>
+                          </tr>
+                        </thead>
+                        <tbody id="visit-history-table-body"></tbody>
+                      </table>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Structured Patient Details (Organized into Demographics, Admission, Clinical Cards) -->
+                <div class="section-grid-3 mb-6">
+                  <!-- Card 1: Patient Information -->
+                  <div class="card patient-dossier-card">
+                    <div class="card-header">
+                      <div class="flex items-center gap-2">
+                        <span class="dossier-card-icon text-primary">
+                          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
+                            <circle cx="12" cy="7" r="4"/>
+                          </svg>
+                        </span>
+                        <h3 class="card-title">Patient Profile</h3>
+                      </div>
+                      <span class="badge badge-neutral">Demographics</span>
+                    </div>
+                    <div class="card-body">
+                      <div class="info-stat-row">
+                        <span class="stat-label">Patient ID:</span>
+                        <span class="stat-value font-bold" id="doc-patient-id">-</span>
+                      </div>
+                      <div class="info-stat-row">
+                        <span class="stat-label">Encounter ID:</span>
+                        <span class="stat-value" id="doc-encounter-id">-</span>
+                      </div>
+                      <div class="info-stat-row">
+                        <span class="stat-label">Gender:</span>
+                        <span class="stat-value" id="doc-gender">-</span>
+                      </div>
+                      <div class="info-stat-row">
+                        <span class="stat-label">Age Bracket:</span>
+                        <span class="stat-value" id="doc-age">-</span>
+                      </div>
+                      <div class="info-stat-row">
+                        <span class="stat-label">Race / Ethnicity:</span>
+                        <span class="stat-value" id="doc-race">-</span>
+                      </div>
+                      <div class="info-stat-row">
+                        <span class="stat-label">Weight Status:</span>
+                        <span class="stat-value" id="doc-weight">-</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <!-- Card 2: Admission Information -->
+                  <div class="card patient-dossier-card">
+                    <div class="card-header">
+                      <div class="flex items-center gap-2">
+                        <span class="dossier-card-icon text-teal">
+                          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <rect x="3" y="4" width="18" height="18" rx="2" ry="2"/>
+                            <line x1="16" y1="2" x2="16" y2="6"/>
+                            <line x1="8" y1="2" x2="8" y2="6"/>
+                            <line x1="3" y1="10" x2="21" y2="10"/>
+                          </svg>
+                        </span>
+                        <h3 class="card-title">Hospital Stay</h3>
+                      </div>
+                      <span class="badge badge-neutral">Encounter</span>
+                    </div>
+                    <div class="card-body">
+                      <div class="info-stat-row">
+                        <span class="stat-label">Admission Type ID:</span>
+                        <span class="stat-value" id="doc-admission-type">-</span>
+                      </div>
+                      <div class="info-stat-row">
+                        <span class="stat-label">Admission Source ID:</span>
+                        <span class="stat-value" id="doc-admission-source">-</span>
+                      </div>
+                      <div class="info-stat-row">
+                        <span class="stat-label">Discharge Disposition:</span>
+                        <span class="stat-value" id="doc-discharge-disp">-</span>
+                      </div>
+                      <div class="info-stat-row">
+                        <span class="stat-label">Time in Hospital:</span>
+                        <span class="stat-value font-bold" id="doc-time-hospital">-</span>
+                      </div>
+                      <div class="info-stat-row">
+                        <span class="stat-label">Payer Code:</span>
+                        <span class="stat-value" id="doc-payer-code">-</span>
+                      </div>
+                      <div class="info-stat-row">
+                        <span class="stat-label">Medical Specialty:</span>
+                        <span class="stat-value" id="doc-medical-specialty">-</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <!-- Card 3: Medical Information -->
+                  <div class="card patient-dossier-card">
+                    <div class="card-header">
+                      <div class="flex items-center gap-2">
+                        <span class="dossier-card-icon text-primary">
+                          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M22 12h-4l-3 9L9 3l-3 9H2"/>
+                          </svg>
+                        </span>
+                        <h3 class="card-title">Clinical Telemetry</h3>
+                      </div>
+                      <span class="badge badge-neutral">Indicators</span>
+                    </div>
+                    <div class="card-body">
+                      <div class="info-stat-row">
+                        <span class="stat-label">Primary Diagnosis (ICD-9):</span>
+                        <span class="stat-value font-bold" id="doc-diag-1">-</span>
+                      </div>
+                      <div class="info-stat-row">
+                        <span class="stat-label">Secondary Diagnosis:</span>
+                        <span class="stat-value" id="doc-diag-2">-</span>
+                      </div>
+                      <div class="info-stat-row">
+                        <span class="stat-label">Total Diagnoses:</span>
+                        <span class="stat-value" id="doc-num-diagnoses">-</span>
+                      </div>
+                      <div class="info-stat-row">
+                        <span class="stat-label">Lab Procedures:</span>
+                        <span class="stat-value" id="doc-num-labs">-</span>
+                      </div>
+                      <div class="info-stat-row">
+                        <span class="stat-label">Non-Lab Procedures:</span>
+                        <span class="stat-value" id="doc-num-procedures">-</span>
+                      </div>
+                      <div class="info-stat-row">
+                        <span class="stat-label">Distinct Medications:</span>
+                        <span class="stat-value font-bold" id="doc-num-meds">-</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- 50 Clinical Dataset Fields Section (Collapsible Accordion, Hidden by Default) -->
+                <div class="card mb-6 clinical-accordion-card" id="clinical-fields-accordion">
+                  <div class="card-header accordion-header-bar">
+                    <div>
+                      <h3 class="card-title">Comprehensive 50-Field Clinical Dataset Dossier</h3>
+                      <p class="text-xs text-muted mt-1">
+                        Examines all available clinical fields for Patient ID #<span id="fields-patient-id">-</span> on demand.
+                      </p>
+                    </div>
+                    <div class="flex items-center gap-2 flex-wrap">
+                      <span id="fields-count-badge" class="badge badge-teal">50 Fields</span>
+                      <button
+                        type="button"
+                        id="btn-toggle-50-fields"
+                        class="btn btn-secondary btn-sm accordion-toggle-btn"
+                        aria-expanded="false"
+                        aria-controls="clinical-fields-accordion-body"
+                        onclick="CavaApp.toggle50Fields()"
+                      >
+                        <span id="toggle-50-fields-label">View Complete Clinical Dataset</span>
+                        <svg class="accordion-chevron" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                          <polyline points="6 9 12 15 18 9"/>
+                        </svg>
+                      </button>
+                    </div>
+                  </div>
+                  <div id="clinical-fields-accordion-body" class="card-body hidden">
+                    <div class="fields-filter-bar">
+                      <div class="tabs-nav mb-0">
+                        <button class="tab-btn fields-tab-btn active" data-category="all">All (50)</button>
+                        <button class="tab-btn fields-tab-btn" data-category="demographics">Demographics (6)</button>
+                        <button class="tab-btn fields-tab-btn" data-category="admission">Admission (6)</button>
+                        <button class="tab-btn fields-tab-btn" data-category="utilization">Utilization (6)</button>
+                        <button class="tab-btn fields-tab-btn" data-category="diagnoses">Diagnoses &amp; Labs (6)</button>
+                        <button class="tab-btn fields-tab-btn" data-category="medications">Medications (23)</button>
+                        <button class="tab-btn fields-tab-btn" data-category="treatment">Treatment (3)</button>
+                      </div>
+
+                      <div class="fields-search-box">
+                        <input type="text" id="fields-search-input" class="form-control" placeholder="Search fields (e.g. insulin, age, diag)...">
+                      </div>
+                    </div>
+
+                    <div id="clinical-fields-grid" class="clinical-fields-grid mt-4"></div>
+                  </div>
+                </div>
+              </div>
+            </section>
 
 
       <!-- ====================================================================
@@ -1172,7 +1377,7 @@
         <div class="audit-metrics-grid mb-6">
           <div class="audit-metric-card">
             <div class="metric-top flex justify-between items-center mb-2">
-              <span class="metric-label">Total Predictions Logged</span>
+              <span class="metric-label">Total Evaluations Logged</span>
               <div class="metric-icon-box text-primary">
                 <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                   <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
@@ -1183,12 +1388,12 @@
               </div>
             </div>
             <div class="metric-number text-primary" id="audit-total-count">0</div>
-            <div class="metric-subtext">Verified SQLite records in <code>prediction_history</code></div>
+            <div class="metric-subtext">All individual evaluations by you in <code>prediction_history</code></div>
           </div>
 
           <div class="audit-metric-card border-top-danger">
             <div class="metric-top flex justify-between items-center mb-2">
-              <span class="metric-label">High-Risk Predictions</span>
+              <span class="metric-label">High-Risk Evaluations</span>
               <div class="metric-icon-box text-danger">
                 <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                   <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
@@ -1198,12 +1403,12 @@
               </div>
             </div>
             <div class="metric-number text-danger" id="audit-high-count">0</div>
-            <div class="metric-subtext">Risk &ge; 46.0% (Actionable 7-day follow-up alerted)</div>
+            <div class="metric-subtext">Evaluations &ge; 46.0% (Full evaluation history)</div>
           </div>
 
           <div class="audit-metric-card border-top-teal">
             <div class="metric-top flex justify-between items-center mb-2">
-              <span class="metric-label">Low-Risk Predictions</span>
+              <span class="metric-label">Low-Risk Evaluations</span>
               <div class="metric-icon-box text-teal">
                 <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                   <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
@@ -1212,12 +1417,12 @@
               </div>
             </div>
             <div class="metric-number text-teal" id="audit-low-count">0</div>
-            <div class="metric-subtext">Risk &lt; 46.0% (Standard recovery protocol)</div>
+            <div class="metric-subtext">Evaluations &lt; 46.0% (Full evaluation history)</div>
           </div>
 
           <div class="audit-metric-card">
             <div class="metric-top flex justify-between items-center mb-2">
-              <span class="metric-label">Average Readmission Risk</span>
+              <span class="metric-label">Average Evaluation Risk</span>
               <div class="metric-icon-box text-primary">
                 <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                   <line x1="18" y1="20" x2="18" y2="10"/>
@@ -1227,7 +1432,7 @@
               </div>
             </div>
             <div class="metric-number text-primary" id="audit-avg-risk">0.0%</div>
-            <div class="metric-subtext">Cohort mean across all evaluated inpatients</div>
+            <div class="metric-subtext">Mean across all individual evaluations logged</div>
           </div>
         </div>
 
@@ -1359,8 +1564,29 @@
         </div>
       </section>
 
-    </div>
-  </main>
+          </div><!-- /.aura-content-container -->
+        </main><!-- /.aura-main-content -->
+
+        <!-- ==================================================================
+             APPLICATION FOOTER
+             ================================================================== -->
+        <footer class="app-footer aura-footer">
+          <div class="footer-inner">
+            <div class="footer-disclaimer">
+              <strong>Healthcare Notice &bull; Clinical Decision Support Only:</strong>
+              This tool assists healthcare professionals in evaluating 30-day hospital readmission risk. All predictions must be evaluated alongside clinical judgment and patient assessment.
+              <div class="footer-subtle-note mt-1">
+                Decision threshold: 0.46 (46.0%) &bull; <span id="footer-model-name">Model: Random Forest Classifier (Ensemble Pipeline)</span> &bull; Relational Storage: SQLite 3.x
+              </div>
+            </div>
+            <div class="footer-copy text-right">
+              <span>&copy; Cava+ &bull; Hospital Readmission Risk Evaluation</span>
+            </div>
+          </div>
+        </footer>
+
+      </div><!-- /.aura-workspace-column -->
+    </div><!-- /.aura-app-frame -->
 
   <!-- ========================================================================
        ADD NEW PATIENT MODAL (SQLite Persistence for Cross-Device Prediction)
@@ -2077,26 +2303,8 @@
     </div>
   </div>
 
-  <!-- ========================================================================
-       APPLICATION FOOTER
-       ======================================================================== -->
-  <footer class="app-footer">
-    <div class="container footer-inner">
-      <div class="footer-disclaimer">
-        <strong>Healthcare Notice &bull; Clinical Decision Support Only:</strong>
-        This tool assists healthcare professionals in evaluating 30-day hospital readmission risk. All predictions must be evaluated alongside clinical judgment and patient assessment.
-        <div class="footer-subtle-note mt-1">
-          Decision threshold: 0.46 (46.0%) &bull; <span id="footer-model-name">Model: Random Forest Classifier (Ensemble Pipeline)</span> &bull; Relational Storage: SQLite 3.x
-        </div>
-      </div>
-      <div class="footer-copy text-right">
-        <span>&copy; Cava+ &bull; Hospital Readmission Risk Evaluation</span>
-      </div>
-    </div>
-  </footer>
-
   </div><!-- /#dashboard-view -->
 
-  <script src="app.js?v=20261205"></script>
+  <script src="app.js?v=20261205-aura"></script>
 </body>
 </html>

@@ -388,12 +388,12 @@ const UI = {
     const circumference = 2 * Math.PI * radius;
     const offset = circumference - (pct / 100) * circumference;
     const isHighRisk = (risk && risk.toLowerCase() === "high") || probability >= threshold;
-    const strokeColor = isHighRisk ? "#dc2626" : "#0d9488";
+    const strokeColor = isHighRisk ? "#e11d48" : "#0891b2";
 
     container.innerHTML = `
       <div class="circular-gauge">
         <svg viewBox="0 0 130 130" width="130" height="130">
-          <circle class="gauge-bg" cx="65" cy="65" r="${radius}" stroke="#e2e8f0" stroke-width="10" fill="none" />
+          <circle class="gauge-bg" cx="65" cy="65" r="${radius}" stroke="#e0f2fe" stroke-width="10" fill="none" />
           <circle class="gauge-progress" cx="65" cy="65" r="${radius}"
                   stroke="${strokeColor}" stroke-width="10" fill="none" stroke-linecap="round"
                   style="stroke-dasharray: ${circumference}; stroke-dashoffset: ${offset}; transform: rotate(-90deg); transform-origin: 65px 65px; transition: stroke-dashoffset 0.6s cubic-bezier(0.4, 0, 0.2, 1);" />
@@ -793,9 +793,27 @@ const CavaApp = {
 
     const userPill = document.getElementById("doctor-user-pill");
     const userName = document.getElementById("doctor-user-name");
+    const userSpecialty = document.getElementById("doctor-user-specialty");
+    const avatarEl = document.getElementById("doctor-avatar-initials");
+    const heroWelcomeEl = document.getElementById("hero-welcome-doctor");
+
+    const displayName = doctor?.full_name || doctor?.username || "Physician";
     if (userPill && userName && doctor) {
-      userName.textContent = doctor.full_name || doctor.username || "Physician";
+      userName.textContent = displayName;
       userPill.classList.remove("hidden");
+    }
+    if (userSpecialty && doctor) {
+      userSpecialty.textContent = doctor.specialty || "Attending Clinician";
+    }
+    if (avatarEl) {
+      const parts = displayName.replace(/^Dr\.?\s+/i, "").trim().split(/\s+/).filter(Boolean);
+      const initials = parts.length >= 2
+        ? `${parts[0][0]}${parts[parts.length - 1][0]}`
+        : displayName.slice(0, 2);
+      avatarEl.textContent = initials.toUpperCase();
+    }
+    if (heroWelcomeEl) {
+      heroWelcomeEl.textContent = `Welcome, ${displayName}`;
     }
 
     this.navigateTo("dashboard", {
@@ -813,6 +831,7 @@ const CavaApp = {
       this.refreshAuditTrail(false);
       this.refreshSavedPatients(false);
     }
+    this.renderOverviewAnalytics();
 
     const targetTab = options.tab && ["doctor", "model", "audit"].includes(options.tab) ? options.tab : "doctor";
     this.switchTab(targetTab);
@@ -830,6 +849,8 @@ const CavaApp = {
     this.activePatientData = null;
     this.activePatientVisits = [];
     this.auditRecords = [];
+    this.auditSummary = null;
+    this.dashboardSummary = null;
 
     const userPill = document.getElementById("doctor-user-pill");
     if (userPill) userPill.classList.add("hidden");
@@ -845,13 +866,40 @@ const CavaApp = {
   onSessionExpired() {
     this.currentDoctor = null;
     this.dashboardBootstrapped = false;
+    this.auditRecords = [];
+    this.auditSummary = null;
+    this.dashboardSummary = null;
     this.setAuthMode("login");
     this.showAuthNotice("Your session has expired. Please sign in again.");
     this.navigateTo("login", { updateHistory: true });
   },
 
+  toggleSidebar(forceOpen = null) {
+    const sidebar = document.getElementById("app-sidebar");
+    const backdrop = document.getElementById("sidebar-backdrop");
+    if (!sidebar) return;
+
+    const shouldOpen = forceOpen !== null ? Boolean(forceOpen) : !sidebar.classList.contains("open");
+    sidebar.classList.toggle("open", shouldOpen);
+    if (backdrop) {
+      backdrop.classList.toggle("hidden", !shouldOpen);
+    }
+  },
+
+  handleTopbarSearch(event) {
+    if (event) event.preventDefault();
+    const topInput = document.getElementById("topbar-patient-search-input");
+    const id = topInput ? topInput.value.trim() : "";
+    if (!id) {
+      UI.toast("Input Required", "Enter a Patient ID to evaluate.", "warning");
+      if (topInput) topInput.focus();
+      return;
+    }
+    this.loadPatient(id);
+  },
+
   /* --------------------------------------------------------------------------
-     A. HORIZONTAL THREE-TAB SWITCHING (Smooth & No Page Reloads)
+     A. THREE-TAB SWITCHING (Sidebar Navigation, Smooth & No Page Reloads)
      -------------------------------------------------------------------------- */
   switchTab(tabId) {
     if (!["doctor", "model", "audit"].includes(tabId)) return;
@@ -863,6 +911,27 @@ const CavaApp = {
     }
 
     this.currentTab = tabId;
+    this.toggleSidebar(false);
+
+    // Update Topbar Dynamic Heading
+    const pageMeta = {
+      doctor: {
+        title: "Dashboard",
+        subtitle: "Clinical Readmission Risk & Patient Telemetry"
+      },
+      model: {
+        title: "AI Model & Insights",
+        subtitle: "Interactive Clinical Simulator, Tournament Benchmarks & Feature Drivers"
+      },
+      audit: {
+        title: "SQL Audit Trail",
+        subtitle: "Immutable Prediction Registry & Risk Distribution History"
+      }
+    };
+    const titleEl = document.getElementById("workspace-page-title");
+    const subtitleEl = document.getElementById("workspace-page-subtitle");
+    if (titleEl && pageMeta[tabId]) titleEl.textContent = pageMeta[tabId].title;
+    if (subtitleEl && pageMeta[tabId]) subtitleEl.textContent = pageMeta[tabId].subtitle;
 
     // Update Nav Buttons
     const navButtons = document.querySelectorAll(".nav-tab-btn");
@@ -1015,6 +1084,8 @@ const CavaApp = {
 
     const searchInput = document.getElementById("search-patient-id");
     if (searchInput) searchInput.value = patientId;
+    const topSearchInput = document.getElementById("topbar-patient-search-input");
+    if (topSearchInput) topSearchInput.value = patientId;
 
     const loadingEl = document.getElementById("patient-loading");
     const errorEl = document.getElementById("patient-error");
@@ -1095,6 +1166,8 @@ const CavaApp = {
 
     const searchInput = document.getElementById("search-patient-id");
     if (searchInput) searchInput.value = patientId;
+    const topSearchInput = document.getElementById("topbar-patient-search-input");
+    if (topSearchInput) topSearchInput.value = patientId;
 
     const loadingEl = document.getElementById("patient-loading");
     const errorEl = document.getElementById("patient-error");
@@ -1297,6 +1370,10 @@ const CavaApp = {
 
       if (countBadge) {
         countBadge.textContent = `${patients.length} Saved`;
+      }
+      const heroSavedEl = document.getElementById("hero-kpi-saved");
+      if (heroSavedEl) {
+        heroSavedEl.textContent = patients.length;
       }
 
       if (patients.length === 0) {
@@ -2329,7 +2406,9 @@ const CavaApp = {
       const res = await ApiService.getAuditTrail();
       if (res && res.status === "success") {
         this.auditRecords = res.records || [];
-        this.renderAuditSummary(res.summary);
+        this.dashboardSummary = res.dashboard_summary || res.summary || null;
+        this.auditSummary = res.audit_summary || res.summary || null;
+        this.renderAuditSummary(this.auditSummary, this.dashboardSummary);
 
         // Update Model Metadata dynamically in specs card & footer
         if (res.model_info) {
@@ -2366,17 +2445,211 @@ const CavaApp = {
     }
   },
 
-  renderAuditSummary(summary) {
-    if (!summary) return;
+  renderAuditSummary(auditSummary, dashboardSummary = null) {
+    const dash = dashboardSummary || this.dashboardSummary || auditSummary || {};
+    const audit = auditSummary || this.auditSummary || dash || {};
+    this.auditSummary = audit;
+    this.dashboardSummary = dash;
+
     const setText = (id, val) => {
       const el = document.getElementById(id);
       if (el) el.textContent = val;
     };
 
-    setText("audit-total-count", summary.total_records || 0);
-    setText("audit-high-count", summary.high_risk_count || 0);
-    setText("audit-low-count", summary.low_risk_count || 0);
-    setText("audit-avg-risk", `${Number(summary.average_risk_percentage || 0).toFixed(1)}%`);
+    // 1. Audit Trail Tab Cards (Full evaluation history for the logged-in doctor)
+    const auditTotal = Number(audit.total_evaluations ?? audit.total_records ?? 0);
+    const auditHigh = Number(audit.high_risk_count || 0);
+    const auditLow = Number(audit.low_risk_count || 0);
+    const auditAvgRisk = Number(audit.average_risk_percentage || 0);
+
+    setText("audit-total-count", auditTotal);
+    setText("audit-high-count", auditHigh);
+    setText("audit-low-count", auditLow);
+    setText("audit-avg-risk", `${auditAvgRisk.toFixed(1)}%`);
+    setText("sidebar-audit-badge", auditTotal);
+
+    // 2. Dashboard KPI Cards (Doctor-specific, latest prediction per unique patient)
+    const uniquePatients = Number(dash.unique_patients ?? dash.total_records ?? 0);
+    const dashHigh = Number(dash.high_risk_count || 0);
+    const dashLow = Number(dash.low_risk_count || 0);
+    const dashAvgRisk = Number(dash.average_risk_percentage || 0);
+    const lowPct = dash.low_risk_percentage !== undefined
+      ? Math.round(Number(dash.low_risk_percentage))
+      : (uniquePatients > 0 ? Math.round((dashLow / uniquePatients) * 100) : 0);
+    const highPct = dash.high_risk_percentage !== undefined
+      ? Math.round(Number(dash.high_risk_percentage))
+      : (uniquePatients > 0 ? Math.round((dashHigh / uniquePatients) * 100) : 0);
+
+    setText("hero-kpi-total", uniquePatients.toLocaleString());
+    setText("hero-kpi-low-count", dashLow.toLocaleString());
+    setText("hero-kpi-low-pct", `${lowPct}%`);
+    setText("hero-kpi-high-count", dashHigh.toLocaleString());
+    setText("hero-kpi-high-pct", `${highPct}%`);
+    setText("hero-kpi-avgrisk", `${dashAvgRisk.toFixed(1)}%`);
+
+    this.renderOverviewAnalytics();
+  },
+
+  renderOverviewAnalytics() {
+    const donutContainer = document.getElementById("overview-risk-donut");
+    const trendContainer = document.getElementById("overview-trend-chart");
+    const dash = this.dashboardSummary || {};
+
+    const total = Number(dash.unique_patients ?? dash.total_records ?? 0);
+    const high = Number(dash.high_risk_count ?? 0);
+    const low = Number(dash.low_risk_count ?? 0);
+    const lowPct = total > 0 ? Math.round((low / total) * 100) : 0;
+    const highPct = total > 0 ? Math.round((high / total) * 100) : 0;
+
+    const lowCountEl = document.getElementById("donut-low-count");
+    const highCountEl = document.getElementById("donut-high-count");
+    if (lowCountEl) lowCountEl.textContent = `${low} patient${low === 1 ? "" : "s"} (${lowPct}%)`;
+    if (highCountEl) highCountEl.textContent = `${high} patient${high === 1 ? "" : "s"} (${highPct}%)`;
+
+    if (donutContainer) {
+      const rOuter = 54;
+      const rInner = 40;
+      const cOuter = 2 * Math.PI * rOuter;
+      const cInner = 2 * Math.PI * rInner;
+      const lowOffset = total > 0 ? cOuter - (low / total) * cOuter : cOuter;
+      const highOffset = total > 0 ? cInner - (high / total) * cInner : cInner;
+
+      donutContainer.innerHTML = `
+        <div class="circular-gauge" style="width: 142px; height: 142px;">
+          <svg viewBox="0 0 142 142" width="142" height="142" aria-label="Cohort risk distribution donut">
+            <defs>
+              <linearGradient id="auraDonutSky" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#06b6d4"/>
+                <stop offset="100%" stop-color="#38bdf8"/>
+              </linearGradient>
+            </defs>
+            <circle cx="71" cy="71" r="${rOuter}" stroke="#e0f2fe" stroke-width="10" fill="none"/>
+            <circle cx="71" cy="71" r="${rOuter}" stroke="url(#auraDonutSky)" stroke-width="10" fill="none" stroke-linecap="round"
+                    style="stroke-dasharray: ${cOuter}; stroke-dashoffset: ${lowOffset}; transform: rotate(-90deg); transform-origin: 71px 71px; transition: stroke-dashoffset 0.55s ease;"/>
+            <circle cx="71" cy="71" r="${rInner}" stroke="#fff1f2" stroke-width="8" fill="none"/>
+            <circle cx="71" cy="71" r="${rInner}" stroke="#e11d48" stroke-width="8" fill="none" stroke-linecap="round"
+                    style="stroke-dasharray: ${cInner}; stroke-dashoffset: ${highOffset}; transform: rotate(-90deg); transform-origin: 71px 71px; transition: stroke-dashoffset 0.55s ease;"/>
+          </svg>
+          <div class="gauge-text">
+            <div class="gauge-value" style="font-size: 1.45rem; color: #0f2744;">${total}</div>
+            <div class="gauge-label">Patients</div>
+          </div>
+        </div>
+      `;
+    }
+
+    if (trendContainer) {
+      const filterVal = document.getElementById("overview-trend-filter")?.value || "10";
+      let sourceRecords = Array.isArray(dash.latest_patient_predictions)
+        ? [...dash.latest_patient_predictions]
+        : [];
+      if (filterVal === "high") {
+        sourceRecords = sourceRecords.filter(r => (parseFloat(r.risk_percentage) || 0) >= 46.0).slice(-12);
+      } else {
+        const limit = parseInt(filterVal, 10) || 10;
+        sourceRecords = sourceRecords.slice(-limit);
+      }
+
+      if (sourceRecords.length === 0) {
+        trendContainer.innerHTML = `
+          <div class="aura-trend-empty">
+            No risk evaluations recorded yet. Run a patient evaluation below to populate the live risk trend chart.
+          </div>
+        `;
+        return;
+      }
+
+      const W = 520;
+      const H = 165;
+      const padL = 34;
+      const padR = 16;
+      const padT = 22;
+      const padB = 26;
+      const plotW = W - padL - padR;
+      const plotH = H - padT - padB;
+
+      const pts = sourceRecords.map((rec, idx) => {
+        const pct = Math.max(0, Math.min(100, parseFloat(rec.risk_percentage) || 0));
+        const x = sourceRecords.length === 1
+          ? padL + plotW / 2
+          : padL + (idx / (sourceRecords.length - 1)) * plotW;
+        const y = padT + (1 - pct / 100) * plotH;
+        return {
+          x,
+          y,
+          pct,
+          pid: rec.patient_id,
+          isHigh: pct >= 46
+        };
+      });
+
+      const linePath = pts.reduce((acc, pt, i, arr) => {
+        if (i === 0) return `M ${pt.x.toFixed(1)} ${pt.y.toFixed(1)}`;
+        const prev = arr[i - 1];
+        const cx = ((prev.x + pt.x) / 2).toFixed(1);
+        return `${acc} C ${cx} ${prev.y.toFixed(1)}, ${cx} ${pt.y.toFixed(1)}, ${pt.x.toFixed(1)} ${pt.y.toFixed(1)}`;
+      }, "");
+
+      const areaPath = pts.length === 1
+        ? `M ${pts[0].x.toFixed(1)} ${padT + plotH} L ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)} Z`
+        : `${linePath} L ${pts[pts.length - 1].x.toFixed(1)} ${padT + plotH} L ${pts[0].x.toFixed(1)} ${padT + plotH} Z`;
+
+      const thresholdY = padT + (1 - 0.46) * plotH;
+      const latestPt = pts[pts.length - 1];
+      const badgeX = Math.max(padL + 38, Math.min(W - padR - 44, latestPt.x));
+      const badgeY = Math.max(14, latestPt.y - 18);
+
+      trendContainer.innerHTML = `
+        <svg viewBox="0 0 ${W} ${H}" class="aura-trend-svg" role="img" aria-label="Recent readmission risk trend">
+          <defs>
+            <linearGradient id="auraAreaFill" x1="0%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0%" stop-color="#22d3ee" stop-opacity="0.45"/>
+              <stop offset="100%" stop-color="#38bdf8" stop-opacity="0.02"/>
+            </linearGradient>
+            <linearGradient id="auraLineGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stop-color="#0284c7"/>
+              <stop offset="100%" stop-color="#06b6d4"/>
+            </linearGradient>
+          </defs>
+
+          <!-- Grid lines -->
+          ${[0, 50, 100].map(val => {
+            const gy = padT + (1 - val / 100) * plotH;
+            return `
+              <line x1="${padL}" y1="${gy.toFixed(1)}" x2="${W - padR}" y2="${gy.toFixed(1)}" stroke="#e0f2fe" stroke-width="1"/>
+              <text x="${padL - 6}" y="${(gy + 3).toFixed(1)}" text-anchor="end" font-size="10" fill="#64748b">${val}%</text>
+            `;
+          }).join("")}
+
+          <!-- 46% Clinical Threshold Line -->
+          <line x1="${padL}" y1="${thresholdY.toFixed(1)}" x2="${W - padR}" y2="${thresholdY.toFixed(1)}" stroke="#0891b2" stroke-width="1.2" stroke-dasharray="4 4" opacity="0.65"/>
+          <text x="${W - padR}" y="${(thresholdY - 4).toFixed(1)}" text-anchor="end" font-size="9.5" font-weight="700" fill="#0891b2">46% Cutoff</text>
+
+          <!-- Area & Smooth Curve -->
+          <path d="${areaPath}" fill="url(#auraAreaFill)"/>
+          <path d="${linePath}" fill="none" stroke="url(#auraLineGrad)" stroke-width="2.8" stroke-linecap="round"/>
+
+          <!-- Points -->
+          ${pts.map((pt, idx) => `
+            <g style="cursor:pointer;" onclick="CavaApp.loadPatient(${pt.pid})">
+              <circle cx="${pt.x.toFixed(1)}" cy="${pt.y.toFixed(1)}" r="${idx === pts.length - 1 ? 5 : 3.5}"
+                      fill="${pt.isHigh ? '#e11d48' : '#0891b2'}" stroke="#ffffff" stroke-width="2">
+                <title>Patient #${pt.pid}: ${pt.pct.toFixed(1)}% Risk</title>
+              </circle>
+              ${(pts.length <= 8 || idx === 0 || idx === pts.length - 1 || idx === Math.floor(pts.length / 2))
+                ? `<text x="${pt.x.toFixed(1)}" y="${H - 6}" text-anchor="middle" font-size="9.5" fill="#64748b">#${String(pt.pid).slice(-4)}</text>`
+                : ""}
+            </g>
+          `).join("")}
+
+          <!-- Latest Callout Pill -->
+          <rect x="${(badgeX - 38).toFixed(1)}" y="${(badgeY - 11).toFixed(1)}" width="76" height="20" rx="10" fill="#0f2744"/>
+          <text x="${badgeX.toFixed(1)}" y="${(badgeY + 2).toFixed(1)}" text-anchor="middle" font-size="10" font-weight="700" fill="#ffffff">
+            ${latestPt.pct.toFixed(1)}% (#${String(latestPt.pid).slice(-4)})
+          </text>
+        </svg>
+      `;
+    }
   },
 
   filterAuditTable() {
