@@ -32,8 +32,8 @@
           </div>
         </div>
 
-        <button type="button" class="landing-top-login-btn" onclick="CavaApp.navigateTo('login')">
-          Doctor Portal Sign In &rarr;
+        <button type="button" class="landing-top-cta-btn" onclick="CavaApp.enterDashboard({ tab: 'doctor', updateHistory: true })">
+          Open Clinical Portal &rarr;
         </button>
       </div>
     </header>
@@ -46,10 +46,10 @@
     <div class="landing-bottom-cta">
       <div class="landing-cta-glass">
         <p class="landing-tagline">
-          Intelligent 30-day hospital readmission risk prediction &amp; explainable clinical decision support for physicians.
+          Intelligent hospital readmission risk prediction &amp; explainable clinical decision support.
         </p>
-        <button type="button" id="landing-login-cta" class="btn-landing-cta" onclick="CavaApp.navigateTo('login')">
-          <span>Login / Sign Up</span>
+        <button type="button" id="landing-enter-cta" class="btn-landing-cta" onclick="CavaApp.enterDashboard({ tab: 'doctor', updateHistory: true })">
+          <span>Enter Clinical Dashboard</span>
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
             <line x1="5" y1="12" x2="19" y2="12"/>
             <polyline points="12 5 19 12 12 19"/>
@@ -60,168 +60,7 @@
   </section>
 
   <!-- ========================================================================
-       VIEW 2: DOCTOR LOGIN & SIGN UP PAGE (Second Reference Image Background)
-       ======================================================================== -->
-  <section id="login-view" class="login-view hidden">
-    <div class="login-overlay"></div>
-
-    <div class="login-topbar">
-      <div class="container flex items-center justify-between">
-        <button type="button" class="login-back-btn" onclick="CavaApp.navigateTo('landing')">
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-            <line x1="19" y1="12" x2="5" y2="12"/>
-            <polyline points="12 19 5 12 12 5"/>
-          </svg>
-          <span>Back to Home</span>
-        </button>
-
-        <div class="login-top-badge">
-          <span class="status-dot online"></span>
-          <span>Encrypted Clinical Access</span>
-        </div>
-      </div>
-    </div>
-
-    <div class="login-card-container">
-      <div class="login-card">
-        <div class="login-card-header">
-          <div class="brand-logo-icon">
-            <svg viewBox="0 0 40 40" width="42" height="42" fill="none" xmlns="http://www.w3.org/2000/svg">
-              <defs>
-                <linearGradient id="cava-login-bg" x1="0%" y1="0%" x2="100%" y2="100%">
-                  <stop offset="0%" stop-color="#0a192f"/>
-                  <stop offset="100%" stop-color="#112948"/>
-                </linearGradient>
-                <linearGradient id="cava-login-teal" x1="0%" y1="0%" x2="100%" y2="100%">
-                  <stop offset="0%" stop-color="#2dd4bf"/>
-                  <stop offset="100%" stop-color="#0d9488"/>
-                </linearGradient>
-              </defs>
-              <rect width="40" height="40" rx="10" fill="url(#cava-login-bg)"/>
-              <rect x="0.75" y="0.75" width="38.5" height="38.5" rx="9.25" stroke="#1e3a5f" stroke-width="1.5" fill="none"/>
-              <path d="M 24.5 13 A 9.5 9.5 0 1 0 24.5 27" stroke="url(#cava-login-teal)" stroke-width="3.5" stroke-linecap="round" fill="none"/>
-              <path d="M 24.5 20 H 31.5 M 28 16.5 V 23.5" stroke="#ffffff" stroke-width="2.8" stroke-linecap="round"/>
-            </svg>
-          </div>
-          <div>
-            <h2 class="login-brand-heading">Cava<span class="text-teal">+</span> Physician Portal</h2>
-            <p class="login-brand-sub" id="auth-subtitle">Sign in to evaluate patient readmission risk</p>
-          </div>
-        </div>
-
-        <!-- Mode Switcher Tabs -->
-        <div class="auth-mode-tabs" role="tablist">
-          <button type="button" id="auth-tab-login" class="auth-mode-tab active" onclick="CavaApp.setAuthMode('login')">Doctor Login</button>
-          <button type="button" id="auth-tab-signup" class="auth-mode-tab" onclick="CavaApp.setAuthMode('signup')">Sign Up</button>
-        </div>
-
-        <!-- Notice Banner (e.g. redirected from protected route) -->
-        <div id="auth-notice-box" class="alert alert-info hidden mb-4 text-xs"></div>
-
-        <!-- LOGIN FORM -->
-        <form id="doctor-login-form" class="auth-form" onsubmit="CavaApp.handleDoctorLogin(event)" novalidate>
-          <div id="login-error" class="alert alert-danger hidden mb-4 text-xs"></div>
-
-          <div class="form-group mb-3">
-            <label class="form-label" for="login-identifier">Email or Username <span class="text-danger">*</span></label>
-            <input type="text" id="login-identifier" class="form-control auth-input" placeholder="doctor@hospital.org or username" autocomplete="username" required>
-          </div>
-
-          <div class="form-group mb-4">
-            <label class="form-label" for="login-password">Password <span class="text-danger">*</span></label>
-            <div class="password-input-wrap">
-              <input type="password" id="login-password" class="form-control auth-input password-input" placeholder="Enter your password" autocomplete="current-password" required>
-              <button type="button" class="password-toggle-btn" onclick="CavaApp.togglePasswordVisibility('login-password', this)" aria-label="Show password">
-                <svg class="eye-open" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>
-                </svg>
-                <svg class="eye-closed hidden" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/>
-                </svg>
-              </button>
-            </div>
-          </div>
-
-          <button type="submit" id="btn-login-submit" class="btn btn-teal auth-submit-btn">
-            Sign In to Doctor Dashboard &rarr;
-          </button>
-
-          <div class="auth-switch-footer">
-            <span>New physician on Cava+?</span>
-            <button type="button" class="auth-link-btn" onclick="CavaApp.setAuthMode('signup')">Create Doctor Account</button>
-          </div>
-        </form>
-
-        <!-- SIGN UP FORM -->
-        <form id="doctor-signup-form" class="auth-form hidden" onsubmit="CavaApp.handleDoctorSignup(event)" novalidate>
-          <div id="signup-error" class="alert alert-danger hidden mb-4 text-xs"></div>
-
-          <div class="form-group mb-3">
-            <label class="form-label" for="signup-fullname">Full Name <span class="text-danger">*</span></label>
-            <input type="text" id="signup-fullname" class="form-control auth-input" placeholder="e.g. Dr. Sarah Jenkins" autocomplete="name" required>
-          </div>
-
-          <div class="auth-two-col mb-3">
-            <div class="form-group">
-              <label class="form-label" for="signup-username">Username <span class="text-danger">*</span></label>
-              <input type="text" id="signup-username" class="form-control auth-input" placeholder="dr_jenkins" autocomplete="username" required>
-            </div>
-            <div class="form-group">
-              <label class="form-label" for="signup-specialty">Specialty <span class="text-xs text-muted font-normal">(Optional)</span></label>
-              <input type="text" id="signup-specialty" class="form-control auth-input" placeholder="Internal Medicine">
-            </div>
-          </div>
-
-          <div class="form-group mb-3">
-            <label class="form-label" for="signup-email">Medical Email <span class="text-danger">*</span></label>
-            <input type="email" id="signup-email" class="form-control auth-input" placeholder="sarah.jenkins@hospital.org" autocomplete="email" required>
-          </div>
-
-          <div class="form-group mb-3">
-            <label class="form-label" for="signup-password">Password <span class="text-xs text-muted font-normal">(Min. 6 characters)</span> <span class="text-danger">*</span></label>
-            <div class="password-input-wrap">
-              <input type="password" id="signup-password" class="form-control auth-input password-input" placeholder="Create a secure password" autocomplete="new-password" required minlength="6">
-              <button type="button" class="password-toggle-btn" onclick="CavaApp.togglePasswordVisibility('signup-password', this)" aria-label="Show password">
-                <svg class="eye-open" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>
-                </svg>
-                <svg class="eye-closed hidden" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/>
-                </svg>
-              </button>
-            </div>
-          </div>
-
-          <div class="form-group mb-4">
-            <label class="form-label" for="signup-confirm-password">Confirm Password <span class="text-danger">*</span></label>
-            <div class="password-input-wrap">
-              <input type="password" id="signup-confirm-password" class="form-control auth-input password-input" placeholder="Re-enter password" autocomplete="new-password" required minlength="6">
-              <button type="button" class="password-toggle-btn" onclick="CavaApp.togglePasswordVisibility('signup-confirm-password', this)" aria-label="Show password">
-                <svg class="eye-open" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>
-                </svg>
-                <svg class="eye-closed hidden" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/>
-                </svg>
-              </button>
-            </div>
-          </div>
-
-          <button type="submit" id="btn-signup-submit" class="btn btn-teal auth-submit-btn">
-            Create Doctor Account &rarr;
-          </button>
-
-          <div class="auth-switch-footer">
-            <span>Already registered?</span>
-            <button type="button" class="auth-link-btn" onclick="CavaApp.setAuthMode('login')">Sign In Instead</button>
-          </div>
-        </form>
-      </div>
-    </div>
-  </section>
-
-  <!-- ========================================================================
-       VIEW 3: PROTECTED CLINICAL DASHBOARD (Aura-Inspired Aqua Clinical Shell)
+       VIEW 2: CLINICAL DASHBOARD (Aura-Inspired Aqua Clinical Shell)
        ======================================================================== -->
   <div id="dashboard-view" class="dashboard-view hidden">
 
@@ -335,30 +174,11 @@
           </div>
         </div>
 
-        <!-- Sidebar Bottom: Live Status & Physician Profile -->
+        <!-- Sidebar Bottom: Live Status -->
         <div class="aura-sidebar-footer">
           <div id="api-status-pill" class="api-status-pill aura-status-pill">
             <span id="api-status-dot" class="status-dot checking"></span>
             <span id="api-status-text">Backend: Checking...</span>
-          </div>
-
-          <div class="aura-doctor-card">
-            <div id="doctor-user-pill" class="doctor-user-pill hidden">
-              <span class="aura-doctor-avatar" id="doctor-avatar-initials">DR</span>
-              <div class="aura-doctor-meta">
-                <span id="doctor-user-name" class="aura-doctor-name">Physician</span>
-                <span id="doctor-user-specialty" class="aura-doctor-role">Attending Clinician</span>
-              </div>
-            </div>
-
-            <button type="button" id="btn-logout" class="btn-header-logout aura-logout-btn" onclick="CavaApp.handleLogout()" title="Sign out of Cava+">
-              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
-                <polyline points="16 17 21 12 16 7"/>
-                <line x1="21" y1="12" x2="9" y2="12"/>
-              </svg>
-              <span>Logout</span>
-            </button>
           </div>
         </div>
       </aside>
@@ -429,7 +249,7 @@
                   <div class="aura-hero-content">
                     <div class="aura-welcome-pill">
                       <span class="aura-welcome-wave" aria-hidden="true">&#x1F44B;</span>
-                      <span id="hero-welcome-doctor">Welcome, Physician</span>
+                      <span>Cava+ Clinical Workspace</span>
                     </div>
                     <h2 class="aura-hero-headline">Monitor Patient Risk!</h2>
                     <p class="aura-hero-sub">
@@ -523,7 +343,7 @@
                       <h3 class="card-title">Cohort Risk Split</h3>
                       <p class="text-xs text-muted mt-0.5">Latest prediction per unique patient vs 46% cutoff</p>
                     </div>
-                    <span class="badge badge-teal">Doctor Scope</span>
+                    <span class="badge badge-teal">Cohort Scope</span>
                   </div>
                   <div class="aura-donut-layout">
                     <div id="overview-risk-donut" class="aura-donut-svg-wrap">
@@ -1068,7 +888,7 @@
               </div>
               <div class="flex justify-between text-xs text-muted mt-1">
                 <span>Optimization Criterion:</span>
-                <strong class="text-main">F2-Score (0.3630) &bull; 79.03% Recall</strong>
+                <strong class="text-main">PR-AUC (0.6474) &bull; 79.84% Recall</strong>
               </div>
               <div class="flex justify-between text-xs text-muted mt-1">
                 <span>Decision Threshold:</span>
@@ -1076,7 +896,7 @@
               </div>
               <div class="flex justify-between text-xs text-muted mt-1">
                 <span>Audit Storage:</span>
-                <strong class="text-main">SQLite 3 (hospital_readmission.db)</strong>
+                <strong class="text-main">TiDB Cloud (prediction_history)</strong>
               </div>
             </div>
           </div>
@@ -1088,7 +908,7 @@
             <div>
               <h2 class="block-title">Machine Learning Model Tournament &amp; Evaluation</h2>
               <p class="block-subtitle">
-                Benchmarking 3 algorithm architectures on 14,304 holdout test encounters using 80/20 train/test split and 3-fold cross-validation.
+                Benchmarking 3 algorithm architectures on 19,907 holdout test encounters (14,090 patients) using patient-wise 80/20 stratified split and 3-fold RandomizedSearchCV.
               </p>
             </div>
             <span class="badge badge-teal">Verified From Notebook</span>
@@ -1099,54 +919,46 @@
               <thead>
                 <tr>
                   <th>Model Architecture</th>
-                  <th>Tuned Threshold</th>
                   <th>Accuracy</th>
                   <th>Precision</th>
                   <th>Recall (Sensitivity)</th>
                   <th>F1 Score</th>
-                  <th>F2 Score (Selection Metric)</th>
                   <th>ROC-AUC</th>
-                  <th>PR-AUC</th>
+                  <th>PR-AUC (Selection Metric)</th>
                   <th>Tournament Status</th>
                 </tr>
               </thead>
               <tbody>
                 <tr class="table-row-champion">
                   <td>
-                    <strong>Random Forest (100 Trees, max_depth=16)</strong>
+                    <strong>Random Forest (Randomized Search &mdash; 200 Trees, max_depth=25)</strong>
                   </td>
-                  <td><strong>0.46</strong></td>
-                  <td>44.51%</td>
-                  <td>11.48%</td>
-                  <td><strong class="text-teal">79.03%</strong></td>
-                  <td>0.2004</td>
-                  <td><strong class="text-teal">0.3630</strong></td>
-                  <td>0.6695</td>
-                  <td>0.1837</td>
+                  <td>60.73%</td>
+                  <td>55.52%</td>
+                  <td><strong class="text-teal">79.84%</strong></td>
+                  <td>0.6550</td>
+                  <td>0.6874</td>
+                  <td><strong class="text-teal">0.6474</strong></td>
                   <td><span class="badge badge-champion">CHAMPION</span></td>
                 </tr>
                 <tr>
-                  <td>Decision Tree (Tuned GridSearchCV)</td>
-                  <td>0.44</td>
-                  <td>41.20%</td>
-                  <td>10.82%</td>
-                  <td>75.14%</td>
-                  <td>0.1891</td>
-                  <td>0.3421</td>
-                  <td>0.6280</td>
-                  <td>0.1612</td>
+                  <td>Logistic Regression (StandardScaler, Balanced)</td>
+                  <td>47.02%</td>
+                  <td>46.81%</td>
+                  <td>99.13%</td>
+                  <td>0.6359</td>
+                  <td>0.6501</td>
+                  <td>0.6124</td>
                   <td><span class="badge badge-neutral">Runner-Up</span></td>
                 </tr>
                 <tr>
-                  <td>Logistic Regression (L2 Regularized)</td>
-                  <td>0.42</td>
-                  <td>39.80%</td>
-                  <td>10.15%</td>
-                  <td>72.80%</td>
-                  <td>0.1782</td>
-                  <td>0.3290</td>
-                  <td>0.6150</td>
-                  <td>0.1540</td>
+                  <td>Decision Tree (max_depth=15, Balanced)</td>
+                  <td>57.16%</td>
+                  <td>53.38%</td>
+                  <td>64.82%</td>
+                  <td>0.5855</td>
+                  <td>0.5904</td>
+                  <td>0.5211</td>
                   <td><span class="badge badge-neutral">Baseline</span></td>
                 </tr>
               </tbody>
@@ -1159,7 +971,7 @@
           <div class="block-header">
             <div>
               <h2 class="block-title">Feature Importance Ranking (Gini Impurity &amp; Tree Gain)</h2>
-              <p class="block-subtitle">Real aggregated feature importances extracted directly from the trained Random Forest classifier.</p>
+              <p class="block-subtitle">Aggregated raw-feature importances extracted directly from the updated Random Forest classifier (2,350 one-hot encoded features).</p>
             </div>
             <span class="badge badge-teal">Top Clinical Drivers</span>
           </div>
@@ -1167,8 +979,8 @@
           <div class="feature-importance-list">
             <div class="feat-item">
               <div class="feat-header flex justify-between text-sm mb-1">
-                <span>1. Discharge Disposition (<code>discharge_disposition_id</code>)</span>
-                <strong>16.72% Importance</strong>
+                <span>1. Prior Inpatient Admissions (<code>number_inpatient</code>)</span>
+                <strong>16.17% Importance</strong>
               </div>
               <div class="feat-bar-bg"><div class="feat-bar-fill fill-teal" style="width: 100%;"></div></div>
             </div>
@@ -1176,89 +988,89 @@
             <div class="feat-item">
               <div class="feat-header flex justify-between text-sm mb-1">
                 <span>2. Primary Discharge Diagnosis (<code>diag_1</code> ICD-9)</span>
-                <strong>12.59% Importance</strong>
+                <strong>11.44% Importance</strong>
               </div>
-              <div class="feat-bar-bg"><div class="feat-bar-fill fill-teal" style="width: 75.3%;"></div></div>
+              <div class="feat-bar-bg"><div class="feat-bar-fill fill-teal" style="width: 70.7%;"></div></div>
             </div>
 
             <div class="feat-item">
               <div class="feat-header flex justify-between text-sm mb-1">
-                <span>3. Tertiary Additional Diagnosis (<code>diag_3</code> ICD-9)</span>
-                <strong>10.00% Importance</strong>
+                <span>3. Secondary Diagnosis (<code>diag_2</code> ICD-9)</span>
+                <strong>10.02% Importance</strong>
               </div>
-              <div class="feat-bar-bg"><div class="feat-bar-fill fill-teal" style="width: 59.8%;"></div></div>
+              <div class="feat-bar-bg"><div class="feat-bar-fill fill-teal" style="width: 62.0%;"></div></div>
             </div>
 
             <div class="feat-item">
               <div class="feat-header flex justify-between text-sm mb-1">
-                <span>4. Secondary Diagnosis (<code>diag_2</code> ICD-9)</span>
-                <strong>9.73% Importance</strong>
+                <span>4. Tertiary Additional Diagnosis (<code>diag_3</code> ICD-9)</span>
+                <strong>9.25% Importance</strong>
               </div>
-              <div class="feat-bar-bg"><div class="feat-bar-fill fill-teal" style="width: 58.2%;"></div></div>
+              <div class="feat-bar-bg"><div class="feat-bar-fill fill-teal" style="width: 57.2%;"></div></div>
             </div>
 
             <div class="feat-item">
               <div class="feat-header flex justify-between text-sm mb-1">
-                <span>5. Prior Inpatient Admissions (<code>number_inpatient</code>)</span>
-                <strong>5.98% Importance</strong>
+                <span>5. Prior Emergency Department Visits (<code>number_emergency</code>)</span>
+                <strong>4.86% Importance</strong>
               </div>
-              <div class="feat-bar-bg"><div class="feat-bar-fill fill-primary" style="width: 35.8%;"></div></div>
+              <div class="feat-bar-bg"><div class="feat-bar-fill fill-primary" style="width: 30.1%;"></div></div>
             </div>
 
             <div class="feat-item">
               <div class="feat-header flex justify-between text-sm mb-1">
                 <span>6. Admitting Medical Specialty (<code>medical_specialty</code>)</span>
-                <strong>4.30% Importance</strong>
+                <strong>4.63% Importance</strong>
               </div>
-              <div class="feat-bar-bg"><div class="feat-bar-fill fill-primary" style="width: 25.7%;"></div></div>
+              <div class="feat-bar-bg"><div class="feat-bar-fill fill-primary" style="width: 28.6%;"></div></div>
             </div>
 
             <div class="feat-item">
               <div class="feat-header flex justify-between text-sm mb-1">
-                <span>7. Health Insurance / Payer Code (<code>payer_code</code>)</span>
-                <strong>4.03% Importance</strong>
+                <span>7. Total Diagnoses Entered (<code>number_diagnoses</code>)</span>
+                <strong>4.47% Importance</strong>
               </div>
-              <div class="feat-bar-bg"><div class="feat-bar-fill fill-primary" style="width: 24.1%;"></div></div>
+              <div class="feat-bar-bg"><div class="feat-bar-fill fill-primary" style="width: 27.6%;"></div></div>
             </div>
 
             <div class="feat-item">
               <div class="feat-header flex justify-between text-sm mb-1">
-                <span>8. Hospital Length of Stay (<code>time_in_hospital</code>)</span>
-                <strong>3.67% Importance</strong>
+                <span>8. Prior Outpatient Visits (<code>number_outpatient</code>)</span>
+                <strong>4.12% Importance</strong>
               </div>
-              <div class="feat-bar-bg"><div class="feat-bar-fill fill-primary" style="width: 21.9%;"></div></div>
+              <div class="feat-bar-bg"><div class="feat-bar-fill fill-primary" style="width: 25.5%;"></div></div>
             </div>
 
             <div class="feat-item">
               <div class="feat-header flex justify-between text-sm mb-1">
-                <span>9. Patient Age Bracket (<code>age</code>)</span>
-                <strong>3.52% Importance</strong>
+                <span>9. Distinct Administered Medications (<code>num_medications</code>)</span>
+                <strong>3.65% Importance</strong>
               </div>
-              <div class="feat-bar-bg"><div class="feat-bar-fill fill-slate" style="width: 21.1%;"></div></div>
+              <div class="feat-bar-bg"><div class="feat-bar-fill fill-slate" style="width: 22.6%;"></div></div>
             </div>
 
             <div class="feat-item">
               <div class="feat-header flex justify-between text-sm mb-1">
-                <span>10. Distinct Administered Medications (<code>num_medications</code>)</span>
-                <strong>3.08% Importance</strong>
+                <span>10. Health Insurance / Payer Code (<code>payer_code</code>)</span>
+                <strong>3.21% Importance</strong>
               </div>
-              <div class="feat-bar-bg"><div class="feat-bar-fill fill-slate" style="width: 18.4%;"></div></div>
+              <div class="feat-bar-bg"><div class="feat-bar-fill fill-slate" style="width: 19.9%;"></div></div>
             </div>
 
             <div class="feat-item">
               <div class="feat-header flex justify-between text-sm mb-1">
-                <span>11. Laboratory Procedures Performed (<code>num_lab_procedures</code>)</span>
-                <strong>2.71% Importance</strong>
+                <span>11. Patient Age Bracket (<code>age</code>)</span>
+                <strong>2.85% Importance</strong>
               </div>
-              <div class="feat-bar-bg"><div class="feat-bar-fill fill-slate" style="width: 16.2%;"></div></div>
+              <div class="feat-bar-bg"><div class="feat-bar-fill fill-slate" style="width: 17.6%;"></div></div>
             </div>
 
             <div class="feat-item">
               <div class="feat-header flex justify-between text-sm mb-1">
-                <span>12. Total Diagnoses Entered (<code>number_diagnoses</code>)</span>
-                <strong>2.48% Importance</strong>
+                <span>12. Admission Referral Source (<code>admission_source_id</code>)</span>
+                <strong>2.69% Importance</strong>
               </div>
-              <div class="feat-bar-bg"><div class="feat-bar-fill fill-slate" style="width: 14.8%;"></div></div>
+              <div class="feat-bar-bg"><div class="feat-bar-fill fill-slate" style="width: 16.6%;"></div></div>
             </div>
           </div>
         </div>
@@ -1276,7 +1088,7 @@
             <div class="threshold-diagram-box p-4 bg-alt rounded mb-4">
               <div class="flex justify-between text-xs font-bold mb-2">
                 <span>0.00 (Always Negative)</span>
-                <span class="text-teal">Tuned Threshold: 0.46</span>
+                <span class="text-teal">Clinical Cutoff: 0.46</span>
                 <span class="text-muted">Default: 0.50</span>
                 <span>1.00 (Always Positive)</span>
               </div>
@@ -1287,44 +1099,44 @@
             </div>
 
             <ul class="bullet-list text-sm">
-              <li><strong>Optimization Metric:</strong> Tuned via <code>fbeta_score(beta=2)</code> on 3-fold cross validation.</li>
-              <li><strong>Clinical Sensitivity:</strong> By choosing 0.46, the model achieves <strong>79.03% Recall</strong> (detecting ~8 out of every 10 patients who will return within 30 days).</li>
-              <li><strong>Safety Protocol:</strong> Lower threshold catches high-risk diabetic patients who require post-discharge support.</li>
+              <li><strong>Model Selection Metric:</strong> Selected via <strong>PR-AUC (0.6474)</strong> using 3-fold <code>RandomizedSearchCV</code> (<code>scoring="average_precision"</code>).</li>
+              <li><strong>Clinical Sensitivity:</strong> Evaluates at <strong>79.84% Recall</strong> (0.50 notebook baseline) and <strong>91.37% Recall</strong> under the deployed 0.46 clinical safety cutoff.</li>
+              <li><strong>Safety Protocol:</strong> Preserves the 0.46 clinical threshold to catch borderline high-risk diabetic patients requiring post-discharge support.</li>
             </ul>
           </div>
 
           <!-- Confusion Matrix Card -->
           <div class="card p-6">
-            <h3 class="card-title mb-2">Test Set Confusion Matrix (14,304 Encounters)</h3>
+            <h3 class="card-title mb-2">Test Set Confusion Matrix (19,907 Encounters)</h3>
             <p class="text-sm text-secondary mb-4">
-              Verified confusion matrix from notebook Cell 23 evaluated on 14,304 holdout test records.
+              Evaluated on 19,907 holdout test encounters (14,090 patients) from the updated notebook&rsquo;s patient-wise split (at 0.50 evaluation threshold).
             </p>
 
             <div class="confusion-matrix-grid mb-4">
               <div class="cm-cell cm-tn">
                 <span class="cm-label">True Negative (TN)</span>
-                <strong class="cm-val">5,371</strong>
-                <span class="cm-sub">Correctly identified low risk</span>
+                <strong class="cm-val">4,671</strong>
+                <span class="cm-sub">Correctly identified non-readmitted</span>
               </div>
               <div class="cm-cell cm-fp">
                 <span class="cm-label">False Positive (FP)</span>
-                <strong class="cm-val">7,674</strong>
+                <strong class="cm-val">5,944</strong>
                 <span class="cm-sub">Cautious preventive alerts</span>
               </div>
               <div class="cm-cell cm-fn">
                 <span class="cm-label">False Negative (FN)</span>
-                <strong class="cm-val text-danger">264</strong>
-                <span class="cm-sub">Missed readmissions (Minimized)</span>
+                <strong class="cm-val text-danger">1,873</strong>
+                <span class="cm-sub">Missed readmissions</span>
               </div>
               <div class="cm-cell cm-tp">
                 <span class="cm-label">True Positive (TP)</span>
-                <strong class="cm-val text-teal">995</strong>
+                <strong class="cm-val text-teal">7,419</strong>
                 <span class="cm-sub">Accurately detected readmissions</span>
               </div>
             </div>
 
             <div class="text-xs text-muted">
-              Note: With 1,259 true readmissions in the test set, the model correctly identified 995 (<strong>79.03% Recall</strong>), missing only 264 encounters.
+              Note: With 9,292 actual readmissions (&gt;30 or &lt;30 days) in the 19,907-encounter test set, the model correctly identified 7,419 (<strong>79.84% Recall</strong>).
             </div>
           </div>
         </div>
@@ -1388,7 +1200,7 @@
               </div>
             </div>
             <div class="metric-number text-primary" id="audit-total-count">0</div>
-            <div class="metric-subtext">All individual evaluations by you in <code>prediction_history</code></div>
+            <div class="metric-subtext">All individual evaluations logged in <code>prediction_history</code></div>
           </div>
 
           <div class="audit-metric-card border-top-danger">

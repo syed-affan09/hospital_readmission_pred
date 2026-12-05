@@ -5,12 +5,6 @@
 # ==============================================================================
 
 import os
-import re
-import hmac
-import json
-import time
-import base64
-import hashlib
 import logging
 from pathlib import Path
 from typing import Optional, List, Dict, Any
@@ -20,11 +14,10 @@ import numpy as np
 import pandas as pd
 import pymysql
 
-from fastapi import FastAPI, HTTPException, Depends, Request, status
+from fastapi import FastAPI, HTTPException, Request, status
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from pydantic import BaseModel, Field
 
 from database.database import (
@@ -37,7 +30,6 @@ from database.database import (
     get_audit_summary,
     save_recommendation,
     get_patient_recommendations,
-    get_patient_ownership,
     save_patient,
     get_patient_by_id,
     get_patient_visits,
@@ -45,10 +37,6 @@ from database.database import (
     patient_exists_in_db,
     get_next_generated_patient_id,
     get_next_encounter_id,
-    create_doctor,
-    get_doctor_by_identifier,
-    get_doctor_by_id,
-    update_doctor_last_login
 )
 
 
@@ -131,9 +119,16 @@ DATASET_FILE_PATH = str(BASE_DIR / "diabetic_data.csv")
 
 # Global model variables
 model_pipeline = None
+model_scaler = None
 optimal_threshold = None
 expected_features = None
+encoded_feature_names = None
+numerical_features = None
+categorical_features = None
+numerical_medians = None
+best_model_name = None
 target_mapping = None
+target_definition = None
 patient_dataset = None
 _explainer_cache = None
 
@@ -143,38 +138,57 @@ def _build_explainer_cache():
 
     global _explainer_cache
 
+    if model_pipeline is None:
+        _explainer_cache = None
+        return
+
+    # Support both sklearn Pipeline (legacy) and direct estimator + encoded feature_names (current)
     if (
-        model_pipeline is None
-        or not hasattr(model_pipeline, "named_steps")
-        or "preprocessor" not in model_pipeline.named_steps
-        or "classifier" not in model_pipeline.named_steps
+        hasattr(model_pipeline, "named_steps")
+        and "preprocessor" in model_pipeline.named_steps
+        and "classifier" in model_pipeline.named_steps
     ):
+        preprocessor = model_pipeline.named_steps["preprocessor"]
+        classifier = model_pipeline.named_steps["classifier"]
+        if not hasattr(classifier, "estimators_"):
+            _explainer_cache = None
+            return
+
+        feat_names = preprocessor.get_feature_names_out()
+        sorted_expected = sorted(expected_features or [], key=len, reverse=True)
+        transformed_to_orig = []
+
+        for fname in feat_names:
+            if fname.startswith("num__"):
+                transformed_to_orig.append(fname[len("num__"):])
+            elif fname.startswith("cat__"):
+                rest = fname[len("cat__"):]
+                matched = next(
+                    (col for col in sorted_expected if rest.startswith(col + "_")),
+                    rest
+                )
+                transformed_to_orig.append(matched)
+            else:
+                transformed_to_orig.append(fname)
+    elif hasattr(model_pipeline, "estimators_") and encoded_feature_names:
+        preprocessor = None
+        classifier = model_pipeline
+        num_set = set(numerical_features or [])
+        sorted_cats = sorted(categorical_features or [], key=len, reverse=True)
+        transformed_to_orig = []
+
+        for fname in encoded_feature_names:
+            if fname in num_set:
+                transformed_to_orig.append(fname)
+            else:
+                matched = next(
+                    (col for col in sorted_cats if fname.startswith(col + "_")),
+                    fname
+                )
+                transformed_to_orig.append(matched)
+    else:
         _explainer_cache = None
         return
-
-    preprocessor = model_pipeline.named_steps["preprocessor"]
-    classifier = model_pipeline.named_steps["classifier"]
-
-    if not hasattr(classifier, "estimators_"):
-        _explainer_cache = None
-        return
-
-    feat_names = preprocessor.get_feature_names_out()
-    sorted_expected = sorted(expected_features or [], key=len, reverse=True)
-    transformed_to_orig = []
-
-    for fname in feat_names:
-        if fname.startswith("num__"):
-            transformed_to_orig.append(fname[len("num__"):])
-        elif fname.startswith("cat__"):
-            rest = fname[len("cat__"):]
-            matched = next(
-                (col for col in sorted_expected if rest.startswith(col + "_")),
-                rest
-            )
-            transformed_to_orig.append(matched)
-        else:
-            transformed_to_orig.append(fname)
 
     tree_probs = []
     tree_biases = []
@@ -205,9 +219,16 @@ def load_artifacts():
     """
 
     global model_pipeline
+    global model_scaler
     global optimal_threshold
     global expected_features
+    global encoded_feature_names
+    global numerical_features
+    global categorical_features
+    global numerical_medians
+    global best_model_name
     global target_mapping
+    global target_definition
     global patient_dataset
 
     if not os.path.exists(MODEL_FILE_PATH):
@@ -219,12 +240,30 @@ def load_artifacts():
         saved_package = joblib.load(MODEL_FILE_PATH)
 
         model_pipeline = saved_package["model"]
-        optimal_threshold = float(saved_package["threshold"])
-        expected_features = list(saved_package["feature_columns"])
+        model_scaler = saved_package.get("scaler")
+        optimal_threshold = float(saved_package.get("threshold", 0.46))
+
+        if "numerical_features" in saved_package and "categorical_features" in saved_package:
+            numerical_features = list(saved_package["numerical_features"])
+            categorical_features = list(saved_package["categorical_features"])
+            expected_features = numerical_features + categorical_features
+            encoded_feature_names = list(saved_package["feature_names"])
+            raw_medians = saved_package.get("numerical_medians", {})
+            numerical_medians = {k: float(v) for k, v in raw_medians.items()}
+            best_model_name = saved_package.get("best_model_name")
+            target_definition = saved_package.get("target_definition", "Any readmission")
+        else:
+            numerical_features = None
+            categorical_features = None
+            encoded_feature_names = None
+            numerical_medians = None
+            best_model_name = saved_package.get("best_model_name")
+            target_definition = saved_package.get("target_definition")
+            expected_features = list(saved_package["feature_columns"])
 
         target_mapping = saved_package.get(
             "target_mapping",
-            {"<30": 1, "NO": 0, ">30": 0}
+            {"NO": 0, ">30": 1, "<30": 1}
         )
         _build_explainer_cache()
 
@@ -245,6 +284,52 @@ def load_artifacts():
         raise RuntimeError(
             f"Failed to read dataset: {str(e)}"
         )
+
+
+def prepare_model_input(selected_encounter: pd.Series) -> pd.DataFrame:
+    """
+    Prepares a single encounter's feature DataFrame matching the trained model's
+    expected preprocessing and encoded columns.
+    """
+    if encoded_feature_names is not None:
+        encoded_feature_set = set(encoded_feature_names)
+        row_values: Dict[str, float] = {col: 0.0 for col in encoded_feature_names}
+
+        for num_col in (numerical_features or []):
+            raw_val = selected_encounter.get(num_col, np.nan)
+            median_val = (numerical_medians or {}).get(num_col, 0.0)
+            if raw_val is None or pd.isna(raw_val) or str(raw_val).strip() in ("", "?"):
+                row_values[num_col] = float(median_val)
+            else:
+                try:
+                    row_values[num_col] = float(raw_val)
+                except (TypeError, ValueError):
+                    row_values[num_col] = float(median_val)
+
+        for cat_col in (categorical_features or []):
+            raw_val = selected_encounter.get(cat_col, None)
+            if raw_val is None or pd.isna(raw_val) or str(raw_val).strip() in ("", "?", "nan", "NaN", "None"):
+                cat_val = "Unknown"
+            else:
+                cat_val = str(raw_val).strip()
+            dummy_col = f"{cat_col}_{cat_val}"
+            if dummy_col in encoded_feature_set:
+                row_values[dummy_col] = 1.0
+
+        encoded_df = pd.DataFrame([row_values], columns=encoded_feature_names, dtype=np.float32)
+        if model_scaler is not None:
+            scaled = model_scaler.transform(encoded_df).astype(np.float32)
+            return pd.DataFrame(scaled, columns=encoded_feature_names, dtype=np.float32)
+        return encoded_df
+
+    # Legacy sklearn Pipeline fallback
+    patient_feature_df = pd.DataFrame([selected_encounter[expected_features]])
+    patient_feature_df = patient_feature_df.replace("?", np.nan)
+    patient_feature_df = patient_feature_df.where(pd.notna(patient_feature_df), np.nan)
+    for nominal_col in ["admission_type_id", "discharge_disposition_id", "admission_source_id"]:
+        if nominal_col in patient_feature_df.columns:
+            patient_feature_df[nominal_col] = patient_feature_df[nominal_col].astype(str)
+    return patient_feature_df
 
 
 # Load artifacts during startup
@@ -310,7 +395,7 @@ class ReadmissionPrediction(BaseModel):
 
 
 class PatientRecommendationRequest(BaseModel):
-    """Doctor follow-up recommendation request."""
+    """Clinical follow-up recommendation request."""
 
     patient_id: int = Field(
         ...,
@@ -326,7 +411,7 @@ class PatientRecommendationRequest(BaseModel):
 
     additional_recommendation: Optional[str] = Field(
         None,
-        description="Optional additional doctor instructions"
+        description="Optional additional clinical instructions"
     )
 
 
@@ -340,23 +425,6 @@ class PatientPredictionResponse(BaseModel):
     clinical_data: Optional[dict] = None
     patient_source: Optional[str] = None
     patient_name: Optional[str] = None
-
-
-class DoctorSignupRequest(BaseModel):
-    """Doctor account registration payload."""
-
-    full_name: str = Field(..., min_length=2, max_length=120)
-    username: str = Field(..., min_length=3, max_length=50)
-    email: str = Field(..., min_length=5, max_length=160)
-    password: str = Field(..., min_length=6, max_length=128)
-    specialty: Optional[str] = Field(None, max_length=120)
-
-
-class DoctorLoginRequest(BaseModel):
-    """Doctor login payload (email or username + password)."""
-
-    identifier: str = Field(..., min_length=2, max_length=160)
-    password: str = Field(..., min_length=1, max_length=128)
 
 
 DIABETIC_MEDICATION_COLUMNS = [
@@ -470,316 +538,18 @@ def _serve_index_html():
 
 @app.get("/", tags=["Frontend"], include_in_schema=False)
 def serve_frontend():
-    """Serves frontend/index.html (Landing page)."""
-    return _serve_index_html()
-
-
-@app.get("/login", tags=["Frontend"], include_in_schema=False)
-def serve_login_page():
-    """Serves frontend/index.html for the Doctor Login / Sign Up route."""
+    """Serves frontend/index.html."""
     return _serve_index_html()
 
 
 @app.get("/dashboard", tags=["Frontend"], include_in_schema=False)
 def serve_dashboard_page():
-    """Serves frontend/index.html (client verifies auth before displaying dashboard)."""
+    """Serves frontend/index.html for the clinical dashboard route."""
     return _serve_index_html()
 
 
 # ==============================================================================
-# 4B. DOCTOR AUTHENTICATION (PBKDF2-SHA256 + HMAC-SHA256 BEARER TOKENS)
-# ==============================================================================
-
-security_scheme = HTTPBearer(auto_error=False)
-TOKEN_TTL_SECONDS = 60 * 60 * 24  # 24 hours
-
-
-def _get_auth_secret() -> bytes:
-    env_secret = os.getenv("AUTH_SECRET_KEY")
-    if env_secret:
-        return env_secret.encode("utf-8")
-    seed = f"cava-plus-auth::{os.getenv('DB_PASSWORD', '')}::{os.getenv('DB_USER', '')}"
-    return hashlib.sha256(seed.encode("utf-8")).digest()
-
-
-def hash_password(password: str) -> str:
-    """Hashes a plaintext password with PBKDF2-HMAC-SHA256 and a 16-byte random salt."""
-    salt = os.urandom(16)
-    iterations = 260000
-    derived = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, iterations)
-    salt_b64 = base64.urlsafe_b64encode(salt).decode("ascii")
-    hash_b64 = base64.urlsafe_b64encode(derived).decode("ascii")
-    return f"pbkdf2_sha256${iterations}${salt_b64}${hash_b64}"
-
-
-def verify_password(password: str, stored_hash: str) -> bool:
-    """Verifies a plaintext password against a stored PBKDF2 hash."""
-    try:
-        scheme, iter_str, salt_b64, expected_b64 = stored_hash.split("$", 3)
-        if scheme != "pbkdf2_sha256":
-            return False
-        iterations = int(iter_str)
-        salt = base64.urlsafe_b64decode(salt_b64.encode("ascii"))
-        expected = base64.urlsafe_b64decode(expected_b64.encode("ascii"))
-        derived = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, iterations)
-        return hmac.compare_digest(derived, expected)
-    except Exception:
-        return False
-
-
-def _b64url_encode(data: bytes) -> str:
-    return base64.urlsafe_b64encode(data).rstrip(b"=").decode("ascii")
-
-
-def _b64url_decode(data: str) -> bytes:
-    padding = "=" * (-len(data) % 4)
-    return base64.urlsafe_b64decode((data + padding).encode("ascii"))
-
-
-def create_access_token(doctor: Dict[str, Any]) -> str:
-    """Creates a signed HMAC-SHA256 access token for an authenticated doctor."""
-    header = _b64url_encode(json.dumps({"alg": "HS256", "typ": "JWT"}).encode("utf-8"))
-    now = int(time.time())
-    payload = _b64url_encode(json.dumps({
-        "sub": int(doctor["id"]),
-        "username": doctor["username"],
-        "email": doctor["email"],
-        "iat": now,
-        "exp": now + TOKEN_TTL_SECONDS
-    }).encode("utf-8"))
-    signing_input = f"{header}.{payload}".encode("ascii")
-    sig = _b64url_encode(hmac.new(_get_auth_secret(), signing_input, hashlib.sha256).digest())
-    return f"{header}.{payload}.{sig}"
-
-
-def verify_access_token(token: str) -> Dict[str, Any]:
-    """Verifies token signature and expiration, returning payload."""
-    try:
-        parts = token.split(".")
-        if len(parts) != 3:
-            raise ValueError("Malformed token")
-        header, payload_b64, sig_b64 = parts
-        signing_input = f"{header}.{payload_b64}".encode("ascii")
-        expected_sig = _b64url_encode(
-            hmac.new(_get_auth_secret(), signing_input, hashlib.sha256).digest()
-        )
-        if not hmac.compare_digest(sig_b64, expected_sig):
-            raise ValueError("Invalid token signature")
-        payload = json.loads(_b64url_decode(payload_b64).decode("utf-8"))
-        if int(payload.get("exp", 0)) < int(time.time()):
-            raise ValueError("Token expired")
-        return payload
-    except Exception as err:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail=f"Authentication required: {str(err)}"
-        )
-
-
-def get_current_doctor(
-    credentials: Optional[HTTPAuthorizationCredentials] = Depends(security_scheme)
-) -> Dict[str, Any]:
-    """FastAPI dependency enforcing authenticated doctor access."""
-    if not credentials or not credentials.credentials:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Authentication required. Please log in as a doctor."
-        )
-    payload = verify_access_token(credentials.credentials)
-    doctor_id = payload.get("sub")
-    if not doctor_id:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid authentication session."
-        )
-    try:
-        doctor = get_doctor_by_id(int(doctor_id))
-    except (DatabaseConnectionError, pymysql.MySQLError) as db_err:
-        logger.warning("[Auth DB Error] Failed to verify doctor_id=%s (%s)", doctor_id, type(db_err).__name__)
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Database service is temporarily unavailable while verifying your session. Please try again."
-        )
-    if not doctor:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Doctor account not found or session expired."
-        )
-    return doctor
-
-
-EMAIL_REGEX = re.compile(r"^[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}$")
-USERNAME_REGEX = re.compile(r"^[A-Za-z0-9_.\-]{3,50}$")
-
-
-@app.post(
-    "/auth/signup",
-    status_code=status.HTTP_201_CREATED,
-    tags=["Authentication"],
-    summary="Register a new doctor account"
-)
-def doctor_signup(payload: DoctorSignupRequest):
-    """Creates a new doctor account with PBKDF2-SHA256 hashed password."""
-    full_name = payload.full_name.strip()
-    username = payload.username.strip().lower()
-    email = payload.email.strip().lower()
-    password = payload.password
-
-    if len(full_name) < 2:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Please enter your full name (at least 2 characters)."
-        )
-    if not USERNAME_REGEX.match(username):
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Username must be 3-50 characters (letters, numbers, ., _, -)."
-        )
-    if not EMAIL_REGEX.match(email):
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Please enter a valid email address."
-        )
-    if len(password) < 6:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Password must be at least 6 characters long."
-        )
-
-    try:
-        if get_doctor_by_identifier(email):
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="An account with this email address already exists."
-            )
-        if get_doctor_by_identifier(username):
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="This username is already taken. Please choose another."
-            )
-
-        pw_hash = hash_password(password)
-        doctor = create_doctor(
-            full_name=full_name,
-            username=username,
-            email=email,
-            password_hash=pw_hash,
-            specialty=payload.specialty
-        )
-        update_doctor_last_login(doctor["id"])
-        token = create_access_token(doctor)
-        return {
-            "status": "success",
-            "message": "Doctor account created successfully.",
-            "access_token": token,
-            "token_type": "bearer",
-            "doctor": doctor
-        }
-    except HTTPException:
-        raise
-    except (DatabaseConnectionError, pymysql.MySQLError) as db_err:
-        if "duplicate" in str(db_err).lower() or "1062" in str(db_err):
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="An account with this email or username already exists."
-            )
-        logger.error("[Signup DB Error] %s", type(db_err).__name__)
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Database service is temporarily unavailable during signup. Please try again shortly."
-        )
-    except Exception as e:
-        if "duplicate" in str(e).lower() or "1062" in str(e):
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="An account with this email or username already exists."
-            )
-        logger.error("[Signup Error] %s", type(e).__name__)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to register doctor account due to an unexpected server error."
-        )
-
-
-@app.post(
-    "/auth/login",
-    tags=["Authentication"],
-    summary="Authenticate doctor and return access token"
-)
-def doctor_login(payload: DoctorLoginRequest):
-    """Authenticates a doctor by email or username and password."""
-    identifier = payload.identifier.strip()
-    password = payload.password
-
-    if not identifier or not password:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Email/username and password are required."
-        )
-
-    try:
-        doctor_row = get_doctor_by_identifier(identifier)
-    except (DatabaseConnectionError, pymysql.MySQLError) as db_err:
-        logger.error("[Login DB Error] Failed lookup for identifier (%s)", type(db_err).__name__)
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Unable to reach the clinical database right now. Please try signing in again in a moment."
-        )
-    except Exception as err:
-        logger.error("[Login Error] Unexpected lookup failure (%s)", type(err).__name__)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Authentication service encountered an unexpected error."
-        )
-
-    if not doctor_row or not verify_password(password, doctor_row["password_hash"]):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid email/username or password."
-        )
-
-    update_doctor_last_login(doctor_row["id"])
-    doctor_public = {
-        "id": int(doctor_row["id"]),
-        "full_name": doctor_row["full_name"],
-        "username": doctor_row["username"],
-        "email": doctor_row["email"],
-        "specialty": doctor_row["specialty"]
-    }
-    token = create_access_token(doctor_public)
-    return {
-        "status": "success",
-        "access_token": token,
-        "token_type": "bearer",
-        "doctor": doctor_public
-    }
-
-
-@app.get(
-    "/auth/me",
-    tags=["Authentication"],
-    summary="Verify current authenticated doctor session"
-)
-def auth_me(current_doctor: Dict[str, Any] = Depends(get_current_doctor)):
-    """Returns the currently authenticated doctor's profile."""
-    return {
-        "status": "success",
-        "doctor": current_doctor
-    }
-
-
-@app.post(
-    "/auth/logout",
-    tags=["Authentication"],
-    summary="Logout current doctor session"
-)
-def auth_logout():
-    """Stateless logout confirmation."""
-    return {"status": "success", "message": "Logged out."}
-
-
-# ==============================================================================
-# 4C. PATIENT-SPECIFIC LOCAL RISK EXPLANATION (TREE-PATH ATTRIBUTION)
+# 4B. PATIENT-SPECIFIC LOCAL RISK EXPLANATION (TREE-PATH ATTRIBUTION)
 # ==============================================================================
 
 DISCHARGE_DISP_LABELS = {
@@ -973,7 +743,11 @@ def compute_patient_risk_explanation(
     tree_probs = _explainer_cache["tree_probs"]
     base_prob = _explainer_cache["base_probability"]
 
-    xt = preprocessor.transform(patient_feature_df)
+    xt = (
+        preprocessor.transform(patient_feature_df)
+        if preprocessor is not None
+        else patient_feature_df.to_numpy(dtype=np.float32)
+    )
     n_transformed = xt.shape[1]
     contribs = np.zeros(n_transformed, dtype=np.float64)
 
@@ -1044,7 +818,7 @@ def compute_patient_risk_explanation(
 def get_model_metadata():
     """Extracts model details from the loaded model artifact."""
 
-    model_name = "Trained ML Pipeline"
+    model_name = best_model_name or "Trained ML Model"
     classifier_name = "Unknown"
 
     if model_pipeline is not None:
@@ -1057,24 +831,22 @@ def get_model_metadata():
             clf = model_pipeline.named_steps["classifier"]
             classifier_name = clf.__class__.__name__
 
-            if classifier_name == "RandomForestClassifier":
-                model_name = "Random Forest Classifier (Ensemble Pipeline)"
-
-            elif "LGBM" in classifier_name or "LightGBM" in classifier_name:
-                model_name = "LightGBM Classifier Pipeline"
-
-            elif classifier_name == "DecisionTreeClassifier":
-                model_name = "Decision Tree Classifier"
-
-            elif classifier_name == "LogisticRegression":
-                model_name = "Logistic Regression Pipeline"
-
-            else:
-                model_name = f"{classifier_name} Pipeline"
+            if not best_model_name:
+                if classifier_name == "RandomForestClassifier":
+                    model_name = "Random Forest Classifier (Ensemble Pipeline)"
+                elif "LGBM" in classifier_name or "LightGBM" in classifier_name:
+                    model_name = "LightGBM Classifier Pipeline"
+                elif classifier_name == "DecisionTreeClassifier":
+                    model_name = "Decision Tree Classifier"
+                elif classifier_name == "LogisticRegression":
+                    model_name = "Logistic Regression Pipeline"
+                else:
+                    model_name = f"{classifier_name} Pipeline"
 
         else:
             classifier_name = model_pipeline.__class__.__name__
-            model_name = f"{classifier_name} Pipeline"
+            if not best_model_name:
+                model_name = f"{classifier_name}"
 
     return {
         "model_name": model_name,
@@ -1083,8 +855,12 @@ def get_model_metadata():
             optimal_threshold if optimal_threshold is not None else 0.46
         ),
         "features_count": (
-            len(expected_features) if expected_features else 44
+            len(expected_features) if expected_features else 47
         ),
+        "encoded_features_count": (
+            len(encoded_feature_names) if encoded_feature_names else None
+        ),
+        "target_definition": target_definition or "Any readmission",
         "file": MODEL_FILE_PATH
     }
 
@@ -1118,46 +894,33 @@ def health_check():
         "dataset_loaded": patient_dataset is not None,
         "optimal_threshold": meta["decision_threshold"],
         "total_features": meta["features_count"],
+        "encoded_features": meta["encoded_features_count"],
         "model_name": meta["model_name"],
         "classifier_class": meta["classifier_class"],
+        "target_definition": meta["target_definition"],
         "database": "TiDB Cloud",
         "database_status": database_status
     }
 
 
+def _serialize_clinical_row(row: pd.Series) -> Dict[str, Any]:
+    """Converts a patient encounter Series into JSON-serializable clinical values."""
+    clinical_data: Dict[str, Any] = {}
+    for col, val in row.items():
+        if pd.isna(val) or str(val).strip() in ["?", ""]:
+            clinical_data[col] = None
+        elif isinstance(val, (np.integer, int)):
+            clinical_data[col] = int(val)
+        elif isinstance(val, (np.floating, float)):
+            clinical_data[col] = float(val)
+        else:
+            clinical_data[col] = str(val)
+    return clinical_data
+
+
 # ==============================================================================
 # 7. PATIENT READMISSION PREDICTION
 # ==============================================================================
-
-def _authorize_db_patient(
-    patient_id: int,
-    current_doctor_id: int,
-    require_exists: bool = False
-) -> None:
-    """
-    Verifies that if patient_id exists in the shared TiDB patients table,
-    it is owned by current_doctor_id. Legacy unowned (NULL) or other doctors'
-    patient records are rejected with 403 Forbidden.
-    """
-    ownership = get_patient_ownership(int(patient_id))
-    if not ownership["exists"]:
-        if require_exists:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail=(
-                    f"Patient #{patient_id} does not exist "
-                    "in TiDB Cloud. Register the patient first."
-                )
-            )
-        return
-
-    owner_id = ownership["doctor_id"]
-    if owner_id is None or int(owner_id) != int(current_doctor_id):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="You are not authorized to access or modify this patient record."
-        )
-
 
 @app.post(
     "/predict",
@@ -1166,10 +929,7 @@ def _authorize_db_patient(
     tags=["Prediction"],
     summary="Predict 30-day hospital readmission risk"
 )
-def predict_readmission(
-    request: PatientPredictionRequest,
-    current_doctor: Dict[str, Any] = Depends(get_current_doctor)
-):
+def predict_readmission(request: PatientPredictionRequest):
     """
     Retrieves a patient encounter, executes the trained ML pipeline,
     and saves the prediction in TiDB Cloud.
@@ -1208,12 +968,6 @@ def predict_readmission(
 
     if matching_records.empty:
 
-        _authorize_db_patient(
-            patient_id,
-            int(current_doctor["id"]),
-            require_exists=False
-        )
-
         db_patient = get_patient_by_id(
             patient_id,
             encounter_id=request.encounter_id
@@ -1226,12 +980,6 @@ def predict_readmission(
                     f"Patient ID {patient_id} or the requested encounter "
                     "was not found in the hospital records or database."
                 )
-            )
-
-        if db_patient.get("doctor_id") != int(current_doctor["id"]):
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="You are not authorized to evaluate this patient record."
             )
 
         selected_encounter = pd.Series(
@@ -1300,45 +1048,10 @@ def predict_readmission(
             )
         )
 
-    # Step 6: Verify model features
-    missing_features = [
-        col for col in expected_features
-        if col not in selected_encounter.index
-    ]
+    # Step 6: Prepare feature vector aligned with the trained model
+    patient_feature_df = prepare_model_input(selected_encounter)
 
-    if missing_features:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=(
-                "Dataset is missing required feature columns: "
-                f"{missing_features}"
-            )
-        )
-
-    # Step 7: Prepare feature vector
-    patient_feature_df = pd.DataFrame(
-        [selected_encounter[expected_features]]
-    )
-
-    patient_feature_df = patient_feature_df.replace("?", np.nan)
-    patient_feature_df = patient_feature_df.where(
-        pd.notna(patient_feature_df),
-        np.nan
-    )
-
-    # Convert nominal ID columns to strings
-    for nominal_col in [
-        "admission_type_id",
-        "discharge_disposition_id",
-        "admission_source_id"
-    ]:
-
-        if nominal_col in patient_feature_df.columns:
-            patient_feature_df[nominal_col] = (
-                patient_feature_df[nominal_col].astype(str)
-            )
-
-    # Step 8: Predict probability
+    # Step 7: Predict probability
     try:
         probabilities = model_pipeline.predict_proba(
             patient_feature_df
@@ -1352,7 +1065,7 @@ def predict_readmission(
             detail=f"Error executing model prediction: {str(pred_err)}"
         )
 
-    # Step 9: Determine risk
+    # Step 8: Determine risk
     risk_assessment = (
         "High"
         if readmission_probability >= optimal_threshold
@@ -1364,7 +1077,7 @@ def predict_readmission(
         2
     )
 
-    # Step 9B: Compute patient-specific local feature contributions
+    # Step 8B: Compute patient-specific local feature contributions
     try:
         risk_explanation = compute_patient_risk_explanation(
             patient_feature_df=patient_feature_df,
@@ -1376,7 +1089,7 @@ def predict_readmission(
         print(f"Risk explanation warning: {exp_err}")
         risk_explanation = None
 
-    # Step 10: Save prediction in TiDB, linked to the visit if applicable
+    # Step 9: Save prediction in TiDB, linked to the visit if applicable
     try:
 
         record_id = save_prediction(
@@ -1387,8 +1100,7 @@ def predict_readmission(
                 db_patient.get("visit_id")
                 if patient_source == "database" and db_patient
                 else None
-            ),
-            doctor_id=int(current_doctor["id"])
+            )
         )
 
         if record_id:
@@ -1406,7 +1118,7 @@ def predict_readmission(
         # Prediction can still be returned if audit logging fails.
         print(f"TiDB audit trail warning: {db_err}")
 
-    # Step 11: Format race information
+    # Step 10: Format race information
     race_val = selected_encounter["race"]
 
     if pd.isna(race_val) or str(race_val).strip() in ["?", ""]:
@@ -1414,24 +1126,10 @@ def predict_readmission(
     else:
         race_str = str(race_val)
 
-    # Step 12: Convert clinical data to JSON-serializable values
-    clinical_data = {}
+    # Step 11: Convert clinical data to JSON-serializable values
+    clinical_data = _serialize_clinical_row(selected_encounter)
 
-    for col, val in selected_encounter.items():
-
-        if pd.isna(val) or str(val).strip() in ["?", ""]:
-            clinical_data[col] = None
-
-        elif isinstance(val, (np.integer, int)):
-            clinical_data[col] = int(val)
-
-        elif isinstance(val, (np.floating, float)):
-            clinical_data[col] = float(val)
-
-        else:
-            clinical_data[col] = str(val)
-
-    # Step 13: Construct response
+    # Step 12: Construct response
     response_payload = {
         "patient_id": int(patient_id),
 
@@ -1470,33 +1168,29 @@ def predict_readmission(
 @app.get(
     "/audit-trail",
     tags=["Audit Trail"],
-    summary="Retrieve doctor-scoped prediction audit trail records and latest-per-patient summary metrics"
+    summary="Retrieve prediction audit trail records and latest-per-patient summary metrics"
 )
 def get_audit_trail(
     patient_id: Optional[int] = None,
     risk_status: Optional[str] = None,
     sort_by: str = "newest",
-    limit: int = 500,
-    current_doctor: Dict[str, Any] = Depends(get_current_doctor)
+    limit: int = 500
 ):
     """
-    Retrieves doctor-specific full evaluation audit history and latest-per-patient
+    Retrieves full evaluation audit history and latest-per-patient
     dashboard summary statistics from TiDB Cloud.
     """
 
     try:
-        doctor_id = int(current_doctor["id"])
-
         records = get_prediction_history(
             patient_id=patient_id,
             risk_status=risk_status,
             sort_by=sort_by,
-            limit=limit,
-            doctor_id=doctor_id
+            limit=limit
         )
 
-        dashboard_summary = get_dashboard_summary(doctor_id=doctor_id)
-        audit_summary = get_audit_summary(doctor_id=doctor_id)
+        dashboard_summary = get_dashboard_summary()
+        audit_summary = get_audit_summary()
         meta = get_model_metadata()
 
         return {
@@ -1504,7 +1198,6 @@ def get_audit_trail(
             "database": "TiDB Cloud",
             "database_file": None,
             "table": "prediction_history",
-            "doctor_id": doctor_id,
             "model_info": meta,
             "timezone": "IST (UTC+05:30)",
             "summary": dashboard_summary,
@@ -1525,19 +1218,16 @@ def get_audit_trail(
 
 
 # ==============================================================================
-# 9. SAVE DOCTOR FOLLOW-UP RECOMMENDATION
+# 9. SAVE CLINICAL FOLLOW-UP RECOMMENDATION
 # ==============================================================================
 
 @app.post(
     "/recommendations",
-    tags=["Doctor Recommendations"],
-    summary="Save a doctor's clinical follow-up recommendation"
+    tags=["Recommendations"],
+    summary="Save a clinical follow-up recommendation"
 )
-def create_patient_recommendation(
-    payload: PatientRecommendationRequest,
-    current_doctor: Dict[str, Any] = Depends(get_current_doctor)
-):
-    """Saves a doctor's recommendation in TiDB Cloud."""
+def create_patient_recommendation(payload: PatientRecommendationRequest):
+    """Saves a clinical follow-up recommendation in TiDB Cloud."""
 
     try:
 
@@ -1552,20 +1242,13 @@ def create_patient_recommendation(
                 )
             )
 
-        _authorize_db_patient(
-            payload.patient_id,
-            int(current_doctor["id"]),
-            require_exists=False
-        )
-
         saved = save_recommendation(
             patient_id=payload.patient_id,
             primary_recommendation=primary_rec,
             additional_recommendation=(
                 payload.additional_recommendation
             ),
-            status="Sent",
-            doctor_id=int(current_doctor["id"])
+            status="Sent"
         )
 
         return {
@@ -1593,25 +1276,15 @@ def create_patient_recommendation(
 
 @app.get(
     "/recommendations/{patient_id}",
-    tags=["Doctor Recommendations"],
+    tags=["Recommendations"],
     summary="Retrieve recommendations for a specific patient"
 )
-def get_recommendations_for_patient(
-    patient_id: int,
-    current_doctor: Dict[str, Any] = Depends(get_current_doctor)
-):
+def get_recommendations_for_patient(patient_id: int):
 
     try:
-        _authorize_db_patient(
-            patient_id,
-            int(current_doctor["id"]),
-            require_exists=False
-        )
-
         recs = get_patient_recommendations(
             patient_id=patient_id,
-            limit=50,
-            doctor_id=int(current_doctor["id"])
+            limit=50
         )
 
         return {
@@ -1780,10 +1453,7 @@ def build_patient_clinical_record(
     tags=["Patients"],
     summary="Register a new patient in TiDB Cloud"
 )
-def register_new_patient(
-    payload: NewPatientRequest,
-    current_doctor: Dict[str, Any] = Depends(get_current_doctor)
-):
+def register_new_patient(payload: NewPatientRequest):
     """
     Registers a new patient and creates their first visit.
     Existing patient IDs cannot be registered again through this endpoint.
@@ -1849,8 +1519,7 @@ def register_new_patient(
             patient_id=pid,
             encounter_id=enc_id,
             clinical_data=clinical_record,
-            patient_name=payload.patient_name,
-            doctor_id=int(current_doctor["id"])
+            patient_name=payload.patient_name
         )
 
         return {
@@ -1893,8 +1562,7 @@ def register_new_patient(
 )
 def create_patient_visit(
     patient_id: int,
-    payload: NewPatientRequest,
-    current_doctor: Dict[str, Any] = Depends(get_current_doctor)
+    payload: NewPatientRequest
 ):
     """
     Creates a separate clinical visit for an existing TiDB patient.
@@ -1910,12 +1578,14 @@ def create_patient_visit(
             detail="Patient ID must be a positive integer."
         )
 
-    # The patient must already exist in TiDB and belong to the current doctor
-    _authorize_db_patient(
-        patient_id,
-        int(current_doctor["id"]),
-        require_exists=True
-    )
+    if not patient_exists_in_db(patient_id):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=(
+                f"Patient #{patient_id} does not exist "
+                "in TiDB Cloud. Register the patient first."
+            )
+        )
 
     # If a patient ID is also supplied in the body, it must match the URL
     if (
@@ -1963,8 +1633,7 @@ def create_patient_visit(
             patient_id=patient_id,
             encounter_id=enc_id,
             clinical_data=clinical_record,
-            patient_name=None,
-            doctor_id=int(current_doctor["id"])
+            patient_name=None
         )
 
         return {
@@ -2005,18 +1674,12 @@ def create_patient_visit(
     tags=["Patients"],
     summary="List patients saved in TiDB Cloud"
 )
-def list_saved_patients(
-    limit: int = 100,
-    current_doctor: Dict[str, Any] = Depends(get_current_doctor)
-):
+def list_saved_patients(limit: int = 100):
     """Returns saved patients with their latest visit details."""
 
     try:
 
-        patients = get_all_saved_patients(
-            limit=limit,
-            doctor_id=int(current_doctor["id"])
-        )
+        patients = get_all_saved_patients(limit=limit)
 
         return {
             "status": "success",
@@ -2045,8 +1708,7 @@ def list_saved_patients(
 )
 def list_patient_visits(
     patient_id: int,
-    limit: int = 100,
-    current_doctor: Dict[str, Any] = Depends(get_current_doctor)
+    limit: int = 100
 ):
     """
     Returns a patient's visit history, newest first.
@@ -2060,12 +1722,6 @@ def list_patient_visits(
         )
 
     try:
-        _authorize_db_patient(
-            patient_id,
-            int(current_doctor["id"]),
-            require_exists=False
-        )
-
         visits = get_patient_visits(
             patient_id=patient_id,
             limit=limit
@@ -2105,20 +1761,13 @@ def list_patient_visits(
 )
 def get_saved_patient(
     patient_id: int,
-    encounter_id: Optional[int] = None,
-    current_doctor: Dict[str, Any] = Depends(get_current_doctor)
+    encounter_id: Optional[int] = None
 ):
     """
     Retrieves the requested TiDB visit (or latest saved TiDB visit if encounter_id is omitted).
     If the patient is not in TiDB, searches the original hospital CSV.
     This endpoint does not generate a prediction or create a visit.
     """
-
-    _authorize_db_patient(
-        patient_id,
-        int(current_doctor["id"]),
-        require_exists=False
-    )
 
     db_patient = get_patient_by_id(patient_id, encounter_id=encounter_id)
 
@@ -2178,21 +1827,7 @@ def get_saved_patient(
         # Return the first matching CSV encounter, preserving original behavior
         row = matching.iloc[0]
 
-    clinical_data = {}
-
-    for col, val in row.items():
-
-        if pd.isna(val) or str(val).strip() in ["?", ""]:
-            clinical_data[col] = None
-
-        elif isinstance(val, (np.integer, int)):
-            clinical_data[col] = int(val)
-
-        elif isinstance(val, (np.floating, float)):
-            clinical_data[col] = float(val)
-
-        else:
-            clinical_data[col] = str(val)
+    clinical_data = _serialize_clinical_row(row)
 
     return {
         "status": "success",
