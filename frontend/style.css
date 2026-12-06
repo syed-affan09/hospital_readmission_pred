@@ -1136,86 +1136,6 @@ a:hover {
   text-align: right;
 }
 
-/* 50 Clinical Dataset Fields Grid */
-.fields-filter-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  flex-wrap: wrap;
-}
-
-.tabs-nav {
-  display: flex;
-  gap: 0.25rem;
-  flex-wrap: wrap;
-}
-
-.tab-btn {
-  background-color: #f1f5f9;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  padding: 0.35rem 0.75rem;
-  font-size: var(--font-size-xs);
-  font-weight: 600;
-  color: var(--color-text-secondary);
-  cursor: pointer;
-  transition: all var(--transition-fast);
-}
-.tab-btn:hover {
-  background-color: #e2e8f0;
-}
-.tab-btn.active {
-  background-color: var(--color-teal);
-  border-color: var(--color-teal);
-  color: #ffffff;
-}
-
-.fields-search-box {
-  width: 260px;
-}
-
-.clinical-fields-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-  gap: 0.75rem;
-}
-
-.clinical-field-card {
-  background-color: #f8fafc;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  padding: 0.75rem;
-  display: flex;
-  flex-direction: column;
-}
-
-.field-name {
-  font-family: var(--font-family-mono);
-  font-size: 0.72rem;
-  color: var(--color-teal);
-  font-weight: 600;
-}
-
-.field-label {
-  font-size: var(--font-size-xs);
-  font-weight: 600;
-  color: var(--color-text-main);
-  margin-top: 1px;
-}
-
-.field-value {
-  font-size: 0.875rem;
-  font-weight: 700;
-  color: var(--color-navy);
-  margin: 0.35rem 0;
-}
-.field-value.null-val {
-  color: var(--color-text-muted);
-  font-weight: 400;
-  font-style: italic;
-}
-
 /* ------------------------------------------------------------------------------
    9. TAB 3: AI MODEL & PREDICTION INSIGHTS
    ------------------------------------------------------------------------------ */
@@ -2458,14 +2378,6 @@ a:hover {
   box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
 }
 
-.landing-tagline {
-  color: #e2e8f0;
-  font-size: 0.98rem;
-  font-weight: 500;
-  line-height: 1.5;
-  margin: 0;
-}
-
 .btn-landing-cta {
   display: inline-flex;
   align-items: center;
@@ -2507,46 +2419,14 @@ a:hover {
     padding: 1.1rem 1.25rem;
     width: 100%;
   }
-  .landing-tagline {
-    font-size: 0.88rem;
-  }
   .btn-landing-cta {
     width: 100%;
   }
 }
 
 /* ==============================================================================
-   15. COLLAPSIBLE 50-FIELD ACCORDION & EXPLAINABLE RISK FACTORS
+   15. EXPLAINABLE RISK FACTORS
    ============================================================================== */
-.accordion-header-bar {
-  gap: 1rem;
-  flex-wrap: wrap;
-}
-
-.accordion-toggle-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
-  padding: 0.45rem 0.9rem;
-  border-color: var(--color-teal-border);
-  background-color: var(--color-teal-light);
-  color: var(--color-teal-dark);
-  font-weight: 600;
-}
-
-.accordion-toggle-btn:hover {
-  background-color: #ccfbf1;
-  border-color: var(--color-teal);
-}
-
-.accordion-chevron {
-  transition: transform 200ms ease;
-}
-
-.accordion-toggle-btn[aria-expanded="true"] .accordion-chevron {
-  transform: rotate(180deg);
-}
-
 .top-factor-col {
   font-family: var(--font-family-mono);
   font-size: 0.85rem;

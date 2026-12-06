@@ -5,10 +5,9 @@
  *
  * Modules:
  * 1. CONFIG: Automatic API URL detection (Local vs Deployed)
- * 2. DATASET_FIELDS: Metadata for all 50 clinical dataset features
- * 3. ApiService: Native fetch() client for FastAPI (/health, /predict, /audit-trail)
- * 4. UI: Shared visualization, risk gauge, toast, and strict status indicator
- * 5. CavaApp: Master Four-Tab Application Controller (aliased to MediApp)
+ * 2. ApiService: Native fetch() client for FastAPI (/health, /predict, /audit-trail)
+ * 3. UI: Shared visualization, risk gauge, toast, and strict status indicator
+ * 4. CavaApp: Master Three-Tab Application Controller (aliased to MediApp)
  * ==============================================================================
  */
 
@@ -42,64 +41,7 @@ const CONFIG = {
 };
 
 /* ------------------------------------------------------------------------------
-   2. DATASET METADATA (ALL 50 CLINICAL FIELDS FROM diabetic_data.csv)
-   ------------------------------------------------------------------------------ */
-const DATASET_FIELDS = [
-  // 1. Demographics & Identifiers (6)
-  { key: "patient_nbr", label: "Patient ID (Number)", category: "demographics", categoryLabel: "Demographics & Identifiers", description: "Unique numerical patient identifier." },
-  { key: "encounter_id", label: "Encounter ID", category: "demographics", categoryLabel: "Demographics & Identifiers", description: "Hospital visit encounter identifier." },
-  { key: "gender", label: "Gender", category: "demographics", categoryLabel: "Demographics & Identifiers", description: "Biological gender at admission." },
-  { key: "age", label: "Age Bracket", category: "demographics", categoryLabel: "Demographics & Identifiers", description: "10-year age band (e.g. [50-60))." },
-  { key: "race", label: "Race / Ethnicity", category: "demographics", categoryLabel: "Demographics & Identifiers", description: "Self-reported ethnic background." },
-  { key: "weight", label: "Weight", category: "demographics", categoryLabel: "Demographics & Identifiers", description: "Weight in pounds or weight bracket." },
-
-  // 2. Admission & Encounter Details (6)
-  { key: "admission_type_id", label: "Admission Type ID", category: "admission", categoryLabel: "Admission & Encounter Details", description: "Clinical admission classification (1=Emergency, 2=Urgent, 3=Elective)." },
-  { key: "discharge_disposition_id", label: "Discharge Disposition ID", category: "admission", categoryLabel: "Admission & Encounter Details", description: "Discharge destination (1=Home, 2=Hospital, 3=SNF, 6=Home Health)." },
-  { key: "admission_source_id", label: "Admission Source ID", category: "admission", categoryLabel: "Admission & Encounter Details", description: "Referral source (7=Emergency Room, 1=Physician, 2=Clinic)." },
-  { key: "time_in_hospital", label: "Length of Stay (Days)", category: "admission", categoryLabel: "Admission & Encounter Details", description: "Hospital duration between admission and discharge (1-14 days)." },
-  { key: "payer_code", label: "Payer Code", category: "admission", categoryLabel: "Admission & Encounter Details", description: "Health insurance or coverage code." },
-  { key: "medical_specialty", label: "Admitting Medical Specialty", category: "admission", categoryLabel: "Admission & Encounter Details", description: "Specialty of admitting healthcare professional." },
-
-  // 3. Clinical Utilization & History (6)
-  { key: "num_lab_procedures", label: "Lab Procedures Count", category: "utilization", categoryLabel: "Clinical Utilization & History", description: "Total number of laboratory tests performed." },
-  { key: "num_procedures", label: "Non-Lab Procedures Count", category: "utilization", categoryLabel: "Clinical Utilization & History", description: "Count of non-lab medical procedures during encounter." },
-  { key: "num_medications", label: "Total Distinct Medications", category: "utilization", categoryLabel: "Clinical Utilization & History", description: "Number of distinct administered medications." },
-  { key: "number_outpatient", label: "Prior Outpatient Visits", category: "utilization", categoryLabel: "Clinical Utilization & History", description: "Outpatient encounters in preceding 12 months." },
-  { key: "number_emergency", label: "Prior Emergency Visits", category: "utilization", categoryLabel: "Clinical Utilization & History", description: "Emergency department visits in preceding 12 months." },
-  { key: "number_inpatient", label: "Prior Inpatient Admissions", category: "utilization", categoryLabel: "Clinical Utilization & History", description: "Inpatient admissions in preceding 12 months." },
-
-  // 4. Diagnoses & Lab Results (6)
-  { key: "diag_1", label: "Primary Diagnosis (ICD-9)", category: "diagnoses", categoryLabel: "Diagnoses & Lab Results", description: "Primary discharge ICD-9 diagnostic code." },
-  { key: "diag_2", label: "Secondary Diagnosis (ICD-9)", category: "diagnoses", categoryLabel: "Diagnoses & Lab Results", description: "Secondary ICD-9 diagnostic code." },
-  { key: "diag_3", label: "Additional Diagnosis (ICD-9)", category: "diagnoses", categoryLabel: "Diagnoses & Lab Results", description: "Additional ICD-9 diagnostic code." },
-  { key: "number_diagnoses", label: "Total Diagnoses Entered", category: "diagnoses", categoryLabel: "Diagnoses & Lab Results", description: "Total number of recorded diagnoses." },
-  { key: "max_glu_serum", label: "Max Glucose Serum Result", category: "diagnoses", categoryLabel: "Diagnoses & Lab Results", description: "Serum glucose test result (None, Norm, >200, >300)." },
-  { key: "A1Cresult", label: "HbA1c Control Test Result", category: "diagnoses", categoryLabel: "Diagnoses & Lab Results", description: "Glycated hemoglobin 3-month test (None, Norm, >7, >8)." },
-
-  // 5. 23 Diabetic Medications (23)
-  ...[
-    "metformin", "repaglinide", "nateglinide", "chlorpropamide", "glimepiride",
-    "acetohexamide", "glipizide", "glyburide", "tolbutamide", "pioglitazone",
-    "rosiglitazone", "acarbose", "miglitol", "troglitazone", "tolazamide",
-    "examide", "citoglipton", "insulin", "glyburide-metformin", "glipizide-metformin",
-    "glimepiride-pioglitazone", "metformin-rosiglitazone", "metformin-pioglitazone"
-  ].map(med => ({
-    key: med,
-    label: med.charAt(0).toUpperCase() + med.slice(1),
-    category: "medications",
-    categoryLabel: "Diabetic Medications",
-    description: `Dosage status for ${med} (No, Steady, Up, Down).`
-  })),
-
-  // 6. Treatment Status & Outcome (3)
-  { key: "change", label: "Medication Change (Adjusted Rx)", category: "treatment", categoryLabel: "Treatment & Outcome Record", description: "Indicates whether diabetic medication dosage was adjusted." },
-  { key: "diabetesMed", label: "Diabetes Med Prescribed", category: "treatment", categoryLabel: "Treatment & Outcome Record", description: "Whether any diabetic medication was prescribed." },
-  { key: "readmitted", label: "Historical Readmission Record", category: "treatment", categoryLabel: "Treatment & Outcome Record", description: "Historical dataset target (<30, >30, NO) from diabetic_data.csv." }
-];
-
-/* ------------------------------------------------------------------------------
-   3. CENTRALIZED API SERVICE (FastAPI Client)
+   2. CENTRALIZED API SERVICE (FastAPI Client)
    ------------------------------------------------------------------------------ */
 const ApiService = {
   getBaseUrl() {
@@ -345,12 +287,16 @@ const UI = {
         statusDot.className = "status-dot online";
         statusText.textContent = "Backend: Online";
 
-        // Dynamically update model name from backend reflection
+        // Dynamically update model name and database label from backend reflection
         if (data.model_name) {
           const footerModelEl = document.getElementById("footer-model-name");
           if (footerModelEl) footerModelEl.textContent = `Model: ${data.model_name}`;
           const specModelEl = document.getElementById("audit-spec-model-name");
           if (specModelEl) specModelEl.textContent = data.model_name;
+        }
+        if (data.database) {
+          const footerDbEl = document.getElementById("footer-db-name");
+          if (footerDbEl) footerDbEl.textContent = `Relational Storage: ${data.database}`;
         }
       } else {
         statusDot.className = "status-dot offline";
@@ -375,8 +321,6 @@ const CavaApp = {
   activePatientVisits: [],
   activeVisitEncounterId: null,
   loadedVisitPatient: null,
-  activeFilterCategory: "all",
-  activeSearchKeyword: "",
   auditRecords: [],
 
   async init() {
@@ -560,24 +504,6 @@ const CavaApp = {
     window.scrollTo({ top: 0, behavior: "smooth" });
   },
 
-  toggle50Fields(forceOpen = null) {
-    const bodyEl = document.getElementById("clinical-fields-accordion-body");
-    const toggleBtn = document.getElementById("btn-toggle-50-fields");
-    const labelEl = document.getElementById("toggle-50-fields-label");
-    if (!bodyEl || !toggleBtn) return;
-
-    const currentlyHidden = bodyEl.classList.contains("hidden");
-    const shouldOpen = forceOpen !== null ? Boolean(forceOpen) : currentlyHidden;
-
-    bodyEl.classList.toggle("hidden", !shouldOpen);
-    toggleBtn.setAttribute("aria-expanded", shouldOpen ? "true" : "false");
-    if (labelEl) {
-      labelEl.textContent = shouldOpen
-        ? "Hide Complete Clinical Dataset"
-        : "View Complete Clinical Dataset";
-    }
-  },
-
   /* --------------------------------------------------------------------------
      B. TAB 2: DOCTOR PORTAL LOGIC
      -------------------------------------------------------------------------- */
@@ -594,30 +520,6 @@ const CavaApp = {
           return;
         }
         this.loadPatient(id);
-      });
-    }
-
-    // 50-field category filters
-    const filterButtons = document.querySelectorAll(".fields-tab-btn");
-    filterButtons.forEach(btn => {
-      btn.addEventListener("click", () => {
-        filterButtons.forEach(b => b.classList.remove("active"));
-        btn.classList.add("active");
-        this.activeFilterCategory = btn.dataset.category || "all";
-        if (this.activePatientData) {
-          this.render50Fields(this.activePatientData);
-        }
-      });
-    });
-
-    // 50-field search box
-    const fieldSearchInput = document.getElementById("fields-search-input");
-    if (fieldSearchInput) {
-      fieldSearchInput.addEventListener("input", (e) => {
-        this.activeSearchKeyword = e.target.value.trim();
-        if (this.activePatientData) {
-          this.render50Fields(this.activePatientData);
-        }
       });
     }
 
@@ -704,10 +606,6 @@ const CavaApp = {
       // 4. Render Patient Demographic & Admission Cards
       this.renderPatientDossier(predResponse);
 
-      // 5. Render 50 Clinical Dataset Fields (collapsed by default)
-      this.render50Fields(predResponse);
-      this.toggle50Fields(false);
-
       if (loadingEl) loadingEl.classList.add("hidden");
       if (contentEl) {
         contentEl.classList.remove("hidden");
@@ -793,8 +691,6 @@ const CavaApp = {
       this.renderEncounterPreviewCard(viewData, isNewlyCreatedVisit);
       await this.loadAndRenderVisitHistory(patient.patient_id, patient.source, selectedEncId);
       this.renderPatientDossier(viewData);
-      this.render50Fields(viewData);
-      this.toggle50Fields(false);
 
       if (loadingEl) loadingEl.classList.add("hidden");
       if (contentEl) {
@@ -859,7 +755,7 @@ const CavaApp = {
           ${bannerHtml}
           <div class="flex items-center justify-between flex-wrap gap-3">
             <p class="text-sm text-secondary mb-0">
-              Clinical details and the 50-field dossier below reflect <strong>Encounter #${info.encounter_id}</strong>. Run the 47-feature ML pipeline to evaluate readmission risk for this specific encounter.
+              Clinical details below reflect <strong>Encounter #${info.encounter_id}</strong>. Run the 47-feature ML pipeline to evaluate readmission risk for this specific encounter.
             </p>
             <button type="button" class="btn btn-teal btn-sm" onclick="CavaApp.loadPatient(${viewData.patient_id}, ${info.encounter_id})">
               Evaluate Risk for Encounter #${info.encounter_id} &rarr;
@@ -1361,7 +1257,7 @@ const CavaApp = {
 
       UI.toast(
         "Patient Saved to Database",
-        `Patient #${savedPid} is now saved in SQLite and accessible across devices.`,
+        `Patient #${savedPid} is now saved in TiDB Cloud and accessible across devices.`,
         "success"
       );
 
@@ -1780,58 +1676,6 @@ const CavaApp = {
     setText("doc-num-labs", `${clin.num_lab_procedures || 0} Procedures`);
     setText("doc-num-procedures", `${clin.num_procedures || 0} Non-Lab`);
     setText("doc-num-meds", `${clin.num_medications || 0} Distinct Meds`);
-
-    const fieldsPatId = document.getElementById("fields-patient-id");
-    if (fieldsPatId) fieldsPatId.textContent = predData.patient_id;
-  },
-
-  render50Fields(predResponse) {
-    const gridContainer = document.getElementById("clinical-fields-grid");
-    const countBadge = document.getElementById("fields-count-badge");
-    if (!gridContainer) return;
-
-    const clinical = predResponse.clinical_data || {};
-    const mergedData = {
-      patient_nbr: predResponse.patient_id,
-      encounter_id: predResponse.patient_information?.encounter_id,
-      gender: predResponse.patient_information?.gender,
-      age: predResponse.patient_information?.age,
-      race: predResponse.patient_information?.race,
-      time_in_hospital: predResponse.patient_information?.time_in_hospital,
-      ...clinical
-    };
-
-    const fieldsToRender = DATASET_FIELDS.filter(field => {
-      if (this.activeFilterCategory !== "all" && field.category !== this.activeFilterCategory) return false;
-      if (this.activeSearchKeyword) {
-        const kw = this.activeSearchKeyword.toLowerCase();
-        const matchesKey = field.key.toLowerCase().includes(kw);
-        const matchesLabel = field.label.toLowerCase().includes(kw);
-        const matchesDesc = (field.description || "").toLowerCase().includes(kw);
-        if (!matchesKey && !matchesLabel && !matchesDesc) return false;
-      }
-      return true;
-    });
-
-    if (countBadge) countBadge.textContent = `${fieldsToRender.length} of 50 Fields`;
-
-    gridContainer.innerHTML = fieldsToRender.map(field => {
-      const val = mergedData[field.key];
-      const hasValue = val !== undefined && val !== null && val !== "" && val !== "?";
-      const displayVal = hasValue ? UI.escapeHtml(val) : "Not Recorded";
-
-      return `
-        <div class="clinical-field-card ${!hasValue ? 'is-empty' : ''}">
-          <div class="field-name">${UI.escapeHtml(field.key)}</div>
-          <div class="field-label">${UI.escapeHtml(field.label)}</div>
-          <div class="field-value ${!hasValue ? 'null-val' : ''}">${displayVal}</div>
-          <div class="field-badge-group mt-2">
-            <span class="badge badge-neutral text-xs">${UI.escapeHtml(field.categoryLabel)}</span>
-            <span class="badge ${hasValue ? 'badge-success' : 'badge-neutral'} text-xs">${hasValue ? 'Recorded' : 'Not Recorded'}</span>
-          </div>
-        </div>
-      `;
-    }).join("");
   },
 
   /* --------------------------------------------------------------------------
@@ -2010,7 +1854,7 @@ const CavaApp = {
         this.filterAuditTable();
 
         if (showToast) {
-          UI.toast("Audit Trail Synchronized", `Successfully queried ${this.auditRecords.length} records from SQLite`, "info");
+          UI.toast("Audit Trail Synchronized", `Successfully queried ${this.auditRecords.length} records from TiDB Cloud`, "info");
         }
       }
     } catch (err) {
@@ -2419,7 +2263,7 @@ const CavaApp = {
 
   exportAuditCSV() {
     if (!this.auditRecords || this.auditRecords.length === 0) {
-      UI.toast("Export Notice", "No audit records available in SQLite database to export.", "warning");
+      UI.toast("Export Notice", "No audit records available in TiDB Cloud database to export.", "warning");
       return;
     }
 

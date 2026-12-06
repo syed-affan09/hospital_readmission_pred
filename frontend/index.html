@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Cava+ — Hospital Readmission Risk AI</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32' fill='none'><rect width='32' height='32' rx='8' fill='%230a192f'/><rect x='0.75' y='0.75' width='30.5' height='30.5' rx='7.25' stroke='%231e3a5f' stroke-width='1.2' fill='none'/><path d='M 19.6 10.4 A 7.6 7.6 0 1 0 19.6 21.6' stroke='%232dd4bf' stroke-width='2.8' stroke-linecap='round' fill='none'/><path d='M 19.5 16 h 5.8 M 22.4 13.1 v 5.8' stroke='%23ffffff' stroke-width='2.4' stroke-linecap='round'/></svg>">
-  <link rel="stylesheet" href="style.css?v=20261205-aura">
+  <link rel="stylesheet" href="style.css?v=20261206">
 </head>
 <body>
 
@@ -45,9 +45,6 @@
 
     <div class="landing-bottom-cta">
       <div class="landing-cta-glass">
-        <p class="landing-tagline">
-          Intelligent hospital readmission risk prediction &amp; explainable clinical decision support.
-        </p>
         <button type="button" id="landing-enter-cta" class="btn-landing-cta" onclick="CavaApp.enterDashboard({ tab: 'doctor', updateHistory: true })">
           <span>Enter Clinical Dashboard</span>
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
@@ -638,53 +635,6 @@
                     </div>
                   </div>
                 </div>
-
-                <!-- 50 Clinical Dataset Fields Section (Collapsible Accordion, Hidden by Default) -->
-                <div class="card mb-6 clinical-accordion-card" id="clinical-fields-accordion">
-                  <div class="card-header accordion-header-bar">
-                    <div>
-                      <h3 class="card-title">Comprehensive 50-Field Clinical Dataset Dossier</h3>
-                      <p class="text-xs text-muted mt-1">
-                        Examines all available clinical fields for Patient ID #<span id="fields-patient-id">-</span> on demand.
-                      </p>
-                    </div>
-                    <div class="flex items-center gap-2 flex-wrap">
-                      <span id="fields-count-badge" class="badge badge-teal">50 Fields</span>
-                      <button
-                        type="button"
-                        id="btn-toggle-50-fields"
-                        class="btn btn-secondary btn-sm accordion-toggle-btn"
-                        aria-expanded="false"
-                        aria-controls="clinical-fields-accordion-body"
-                        onclick="CavaApp.toggle50Fields()"
-                      >
-                        <span id="toggle-50-fields-label">View Complete Clinical Dataset</span>
-                        <svg class="accordion-chevron" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                          <polyline points="6 9 12 15 18 9"/>
-                        </svg>
-                      </button>
-                    </div>
-                  </div>
-                  <div id="clinical-fields-accordion-body" class="card-body hidden">
-                    <div class="fields-filter-bar">
-                      <div class="tabs-nav mb-0">
-                        <button class="tab-btn fields-tab-btn active" data-category="all">All (50)</button>
-                        <button class="tab-btn fields-tab-btn" data-category="demographics">Demographics (6)</button>
-                        <button class="tab-btn fields-tab-btn" data-category="admission">Admission (6)</button>
-                        <button class="tab-btn fields-tab-btn" data-category="utilization">Utilization (6)</button>
-                        <button class="tab-btn fields-tab-btn" data-category="diagnoses">Diagnoses &amp; Labs (6)</button>
-                        <button class="tab-btn fields-tab-btn" data-category="medications">Medications (23)</button>
-                        <button class="tab-btn fields-tab-btn" data-category="treatment">Treatment (3)</button>
-                      </div>
-
-                      <div class="fields-search-box">
-                        <input type="text" id="fields-search-input" class="form-control" placeholder="Search fields (e.g. insulin, age, diag)...">
-                      </div>
-                    </div>
-
-                    <div id="clinical-fields-grid" class="clinical-fields-grid mt-4"></div>
-                  </div>
-                </div>
               </div>
             </section>
 
@@ -1134,10 +1084,6 @@
                 <span class="cm-sub">Accurately detected readmissions</span>
               </div>
             </div>
-
-            <div class="text-xs text-muted">
-              Note: With 9,292 actual readmissions (&gt;30 or &lt;30 days) in the 19,907-encounter test set, the model correctly identified 7,419 (<strong>79.84% Recall</strong>).
-            </div>
           </div>
         </div>
 
@@ -1158,7 +1104,7 @@
           <div>
             <div class="flex items-center gap-2 mb-1">
               <h1 class="view-title">Clinical Prediction Audit Trail</h1>
-              <span class="badge badge-teal">Relational SQLite 3</span>
+              <span class="badge badge-teal">TiDB Cloud (MySQL)</span>
               <span class="badge badge-neutral">Timezone: IST (UTC+05:30)</span>
             </div>
             <p class="view-subtitle">Immutable audit trail of patient readmission risk assessments, decision threshold comparisons, and clinical outcomes.</p>
@@ -1308,7 +1254,7 @@
                 <tbody id="audit-table-body">
                   <tr>
                     <td colspan="6" class="text-center py-8 text-muted">
-                      Connecting to SQLite database (hospital_readmission.db)...
+                      Connecting to TiDB Cloud database...
                     </td>
                   </tr>
                 </tbody>
@@ -1345,11 +1291,11 @@
           <div class="db-specs-grid">
             <div class="spec-item">
               <span class="spec-label">Database Engine:</span>
-              <strong class="spec-value">SQLite 3 (Built-in Python <code>sqlite3</code>)</strong>
+              <strong class="spec-value">TiDB Cloud (MySQL-Compatible Serverless)</strong>
             </div>
             <div class="spec-item">
-              <span class="spec-label">Database File:</span>
-              <strong class="spec-value"><code>database/hospital_readmission.db</code></strong>
+              <span class="spec-label">Database Name:</span>
+              <strong class="spec-value"><code>cava_plus</code> (SSL/TLS)</strong>
             </div>
             <div class="spec-item">
               <span class="spec-label">Table Name:</span>
@@ -1357,7 +1303,7 @@
             </div>
             <div class="spec-item">
               <span class="spec-label">Storage Architecture:</span>
-              <strong class="spec-value">Relational Database (Zero-Config Embedded)</strong>
+              <strong class="spec-value">Cloud Relational Database (PyMySQL + SSL)</strong>
             </div>
             <div class="spec-item">
               <span class="spec-label">Active Decision Threshold:</span>
@@ -1388,7 +1334,7 @@
               <strong>Healthcare Notice &bull; Clinical Decision Support Only:</strong>
               This tool assists healthcare professionals in evaluating 30-day hospital readmission risk. All predictions must be evaluated alongside clinical judgment and patient assessment.
               <div class="footer-subtle-note mt-1">
-                Decision threshold: 0.46 (46.0%) &bull; <span id="footer-model-name">Model: Random Forest Classifier (Ensemble Pipeline)</span> &bull; Relational Storage: SQLite 3.x
+                Decision threshold: 0.46 (46.0%) &bull; <span id="footer-model-name">Model: Random Forest Classifier (Ensemble Pipeline)</span> &bull; <span id="footer-db-name">Relational Storage: TiDB Cloud</span>
               </div>
             </div>
             <div class="footer-copy text-right">
@@ -1401,14 +1347,14 @@
     </div><!-- /.aura-app-frame -->
 
   <!-- ========================================================================
-       ADD NEW PATIENT MODAL (SQLite Persistence for Cross-Device Prediction)
+       ADD NEW PATIENT MODAL (TiDB Cloud Persistence for Cross-Device Prediction)
        ======================================================================== -->
   <div id="add-patient-modal" class="cava-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="add-patient-modal-title">
     <div class="cava-modal-dialog">
       <div class="cava-modal-header">
         <div>
           <h2 id="add-patient-modal-title" class="cava-modal-title">Register New Patient Record</h2>
-          <p class="cava-modal-subtitle">Saved to SQLite database so any connected device can retrieve clinical data and predict 30-day readmission risk.</p>
+          <p class="cava-modal-subtitle">Saved to TiDB Cloud database so any connected device can retrieve clinical data and predict 30-day readmission risk.</p>
         </div>
         <button type="button" class="cava-modal-close" onclick="CavaApp.closeAddPatientModal()" aria-label="Close modal">&times;</button>
       </div>
@@ -2117,6 +2063,6 @@
 
   </div><!-- /#dashboard-view -->
 
-  <script src="app.js?v=20261205-aura"></script>
+  <script src="app.js?v=20261206b"></script>
 </body>
 </html>
