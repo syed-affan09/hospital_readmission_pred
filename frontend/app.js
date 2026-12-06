@@ -4,12 +4,286 @@
  * Pure Vanilla JavaScript (ES6) — No External Frameworks
  *
  * Modules:
+ * 0. CavaLogger: Centralized, configurable debug & activity logging utility
  * 1. CONFIG: Automatic API URL detection (Local vs Deployed)
  * 2. ApiService: Native fetch() client for FastAPI (/health, /predict, /audit-trail)
  * 3. UI: Shared visualization, risk gauge, toast, and strict status indicator
  * 4. CavaApp: Master Three-Tab Application Controller
  * ==============================================================================
  */
+
+/* ------------------------------------------------------------------------------
+   0. CENTRALIZED DEBUG & ACTIVITY LOGGER
+   Format: [CAVA+][CATEGORY] Message
+   ------------------------------------------------------------------------------ */
+const CavaLogger = {
+  LEVELS: {
+    debug: 0,
+    log: 1,
+    info: 2,
+    warn: 3,
+    error: 4,
+    silent: 5
+  },
+  _level: "log",
+  _handlersAttached: false,
+  _recentErrors: new Map(),
+  _debounceTimers: {},
+
+  _resolveConfiguredLevel() {
+    try {
+      const globalLvl = typeof window !== "undefined" ? window.CAVA_LOG_LEVEL : null;
+      const storedLvl = typeof localStorage !== "undefined" ? localStorage.getItem("cava_log_level") : null;
+      const candidate = String(globalLvl || storedLvl || "log").toLowerCase().trim();
+      if (Object.prototype.hasOwnProperty.call(this.LEVELS, candidate)) {
+        this._level = candidate;
+      }
+    } catch (_) {}
+    return this._level;
+  },
+
+  setLevel(level) {
+    try {
+      const normalized = String(level || "").toLowerCase().trim();
+      if (!Object.prototype.hasOwnProperty.call(this.LEVELS, normalized)) {
+        this.warn("APP", `Invalid log level "${level}". Valid levels: debug, log, info, warn, error, silent`);
+        return this._level;
+      }
+      this._level = normalized;
+      try {
+        if (typeof localStorage !== "undefined") {
+          localStorage.setItem("cava_log_level", normalized);
+        }
+      } catch (_) {}
+      this._emit("info", "APP", `Log level set to "${normalized}"`);
+      return this._level;
+    } catch (_) {
+      return this._level;
+    }
+  },
+
+  getLevel() {
+    return this._level;
+  },
+
+  maskId(id) {
+    try {
+      if (id === null || id === undefined || id === "") return "N/A";
+      const str = String(id).trim();
+      if (str.length <= 2) return `**${str}`;
+      if (str.length <= 4) return `***${str.slice(-2)}`;
+      return `***${str.slice(-4)}`;
+    } catch (_) {
+      return "***";
+    }
+  },
+
+  formatDuration(startMs) {
+    try {
+      const elapsed = Math.max(0, Math.round(performance.now() - startMs));
+      return `${elapsed}ms`;
+    } catch (_) {
+      return "0ms";
+    }
+  },
+
+  _shouldLog(methodLevel) {
+    const threshold = this.LEVELS[this._level] ?? this.LEVELS.log;
+    const msgLevel = this.LEVELS[methodLevel] ?? this.LEVELS.log;
+    return msgLevel >= threshold;
+  },
+
+  _emit(method, category, message, detail = null) {
+    try {
+      if (!this._shouldLog(method)) return;
+      const cat = String(category || "APP").toUpperCase();
+      const prefix = `[CAVA+][${cat}] ${message}`;
+      const fn =
+        method === "error"
+          ? console.error
+          : method === "warn"
+            ? console.warn
+            : method === "info"
+              ? console.info
+              : method === "debug"
+                ? (console.debug || console.log)
+                : console.log;
+
+      if (detail !== null && detail !== undefined) {
+        fn.call(console, prefix, detail);
+      } else {
+        fn.call(console, prefix);
+      }
+    } catch (_) {}
+  },
+
+  debug(category, message, detail = null) {
+    this._emit("debug", category, message, detail);
+  },
+
+  log(category, message, detail = null) {
+    this._emit("log", category, message, detail);
+  },
+
+  info(category, message, detail = null) {
+    this._emit("info", category, message, detail);
+  },
+
+  warn(category, message, detail = null) {
+    this._emit("warn", category, message, detail);
+  },
+
+  error(category, message, detail = null) {
+    try {
+      const sig = `${category}:${message}`;
+      const now = Date.now();
+      const last = this._recentErrors.get(sig);
+      if (last && now - last < 1500) return;
+      this._recentErrors.set(sig, now);
+      if (this._recentErrors.size > 50) {
+        const oldestKey = this._recentErrors.keys().next().value;
+        this._recentErrors.delete(oldestKey);
+      }
+    } catch (_) {}
+    this._emit("error", category, message, detail);
+  },
+
+  debounce(key, fn, delayMs = 220) {
+    try {
+      if (this._debounceTimers[key]) {
+        clearTimeout(this._debounceTimers[key]);
+      }
+      this._debounceTimers[key] = setTimeout(() => {
+        delete this._debounceTimers[key];
+        try {
+          fn();
+        } catch (_) {}
+      }, delayMs);
+    } catch (_) {}
+  },
+
+  _describeClickedControl(el) {
+    if (!el) return null;
+
+    const scenarioCard = el.classList?.contains("scenario-card")
+      ? el
+      : el.closest?.(".scenario-card");
+    if (scenarioCard) {
+      const title = scenarioCard.querySelector(".scenario-title")?.textContent?.trim() || "Scenario";
+      return { label: title, action: "apply simulator scenario" };
+    }
+
+    if (el.tagName === "g" || el.tagName === "G") {
+      return { label: "Risk Trend Data Point", action: "load patient from trend chart" };
+    }
+
+    if (el.classList && el.classList.contains("patient-id-link")) {
+      return { label: "Audit Patient ID Link", action: "inspect patient prediction" };
+    }
+
+    const idActionMap = {
+      "landing-enter-cta": { label: "Enter Clinical Dashboard", action: "open dashboard" },
+      "btn-open-add-patient": { label: "New Patient", action: "open register patient modal" },
+      "btn-open-add-visit": { label: "New Visit", action: "open register visit modal" },
+      "search-submit-btn": { label: "Evaluate Risk", action: "submit patient search & ML prediction" },
+      "btn-view-visit-history": { label: "View Visit History", action: "load patient visit history" },
+      "btn-visit-history-add-new": { label: "Register New Visit", action: "open new visit modal for active patient" },
+      "audit-refresh-btn": { label: "Refresh Table", action: "reload audit trail" },
+      "audit-reset-filter-btn": { label: "Clear Filters", action: "reset audit trail filters" },
+      "btn-save-patient-only": { label: "Save to Database", action: "save new patient record" },
+      "btn-save-and-predict": { label: "Save & Evaluate Risk", action: "save new patient and run prediction" },
+      "btn-load-existing-patient": { label: "Load Patient", action: "lookup existing patient for new visit" },
+      "btn-save-visit-only": { label: "Save New Visit", action: "save new visit record" },
+      "btn-save-visit-and-predict": { label: "Save & Evaluate Risk", action: "save new visit and run prediction" },
+      "btn-send-recommendation": { label: "Send Recommendation", action: "submit clinical recommendation" }
+    };
+
+    if (el.id && idActionMap[el.id]) {
+      return idActionMap[el.id];
+    }
+
+    if (el.classList.contains("nav-tab-btn")) {
+      const tab = el.dataset?.tab || "unknown";
+      const label = el.querySelector(".nav-tab-label")?.textContent?.trim() || tab;
+      return { label: `Tab: ${label}`, action: `switch to ${tab} tab` };
+    }
+
+    if (el.classList.contains("sample-chip")) {
+      const chipId = el.querySelector(".chip-id")?.textContent?.trim() || "";
+      const masked = chipId ? CavaLogger.maskId(chipId.replace("#", "")) : "sample";
+      return {
+        label: el.classList.contains("saved-patient-chip")
+          ? `Saved Patient Chip (${masked})`
+          : `Sample Patient Chip (${masked})`,
+        action: "load patient & evaluate risk"
+      };
+    }
+
+    if (el.classList.contains("toast-close")) {
+      return { label: "Dismiss Toast", action: "close notification" };
+    }
+
+    const rawText = (el.getAttribute("aria-label") || el.textContent || "").replace(/\s+/g, " ").trim();
+    const label = rawText.slice(0, 60) || el.id || "Unnamed Button";
+    const onclickAttr = el.getAttribute("onclick") || "";
+    let action = "UI action";
+    if (onclickAttr.includes("exportAuditCSV")) action = "export audit CSV";
+    else if (onclickAttr.includes("resetSimulator")) action = "reset simulator";
+    else if (onclickAttr.includes("refreshSavedPatients")) action = "refresh saved patients";
+    else if (onclickAttr.includes("openAddPatientModal")) action = "open register patient modal";
+    else if (onclickAttr.includes("openAddVisitModal")) action = "open register visit modal";
+    else if (onclickAttr.includes("closeAddPatientModal")) action = "close register patient modal";
+    else if (onclickAttr.includes("closeAddVisitModal")) action = "close register visit modal";
+    else if (onclickAttr.includes("toggleSidebar(true)")) action = "open sidebar menu";
+    else if (onclickAttr.includes("toggleSidebar(false)")) action = "close sidebar menu";
+    else if (onclickAttr.includes("enterDashboard")) action = "open dashboard";
+    else if (onclickAttr.includes("switchTab")) action = "switch tab";
+    else if (onclickAttr.includes("viewPatientEncounter")) action = "view encounter details";
+    else if (onclickAttr.includes("loadPatient")) action = "evaluate patient risk";
+    else if (onclickAttr.includes("goToAuditPage")) action = "paginate audit table";
+
+    return { label, action };
+  },
+
+  attachGlobalHandlers() {
+    this._resolveConfiguredLevel();
+    if (this._handlersAttached) return;
+    this._handlersAttached = true;
+
+    // Single delegated click logger across all static and dynamic interactive controls
+    document.addEventListener("click", (e) => {
+      try {
+        const target = e.target?.closest?.(
+          ".scenario-card, button, .patient-id-link, g[onclick*='loadPatient']"
+        );
+        if (!target || target.disabled) return;
+        const info = this._describeClickedControl(target);
+        if (info) {
+          this.log("BUTTON", `${info.label} clicked -> ${info.action}`);
+        }
+      } catch (_) {}
+    });
+
+    window.addEventListener("error", (event) => {
+      try {
+        const msg = event?.message || "Unhandled JavaScript error";
+        const loc = event?.filename ? ` (${event.filename.split("/").pop()}:${event.lineno || 0})` : "";
+        this.error("ERROR", `Runtime error: ${msg}${loc}`);
+      } catch (_) {}
+    });
+
+    window.addEventListener("unhandledrejection", (event) => {
+      try {
+        const reason = event?.reason;
+        const msg = reason?.message || (typeof reason === "string" ? reason : "Unhandled promise rejection");
+        if (reason?._apiLogged) return;
+        this.error("ERROR", `Unhandled promise rejection: ${msg}`);
+      } catch (_) {}
+    });
+  }
+};
+
+window.CavaLogger = CavaLogger;
 
 /* ------------------------------------------------------------------------------
    1. CONFIGURATION MODULE
@@ -50,21 +324,30 @@ const ApiService = {
     const baseUrl = this.getBaseUrl();
     const cleanEndpoint = endpoint.startsWith("/") ? endpoint : `/${endpoint}`;
     const url = `${baseUrl}${cleanEndpoint}`;
+    const { _logMeta, ...fetchOptions } = options;
+    const quiet = Boolean(_logMeta && _logMeta.quiet);
 
     const headers = {
       "Content-Type": "application/json",
       "Accept": "application/json",
-      ...(options.headers || {})
+      ...(fetchOptions.headers || {})
     };
 
+    const method = (fetchOptions.method || "GET").toUpperCase();
     const config = {
-      method: options.method || "GET",
-      ...options,
+      method,
+      ...fetchOptions,
       headers
     };
 
+    const startedAt = performance.now();
+    if (!quiet) {
+      CavaLogger.log("API", `Request: ${method} ${cleanEndpoint}`);
+    }
+
     try {
       const response = await fetch(url, config);
+      const durationMs = Math.max(0, Math.round(performance.now() - startedAt));
       let data = null;
       const contentType = response.headers.get("content-type");
       if (contentType && contentType.includes("application/json")) {
@@ -79,14 +362,29 @@ const ApiService = {
         const error = new Error(typeof errorDetail === "object" ? JSON.stringify(errorDetail) : errorDetail);
         error.status = response.status;
         error.data = data;
+        error._apiLogged = true;
+        const statusLabel = `${response.status} ${response.statusText || ""}`.trim();
+        if (response.status === 404 || response.status === 409 || response.status === 422) {
+          CavaLogger.warn("API", `${method} ${cleanEndpoint} -> ${statusLabel} (${durationMs}ms): ${error.message}`);
+        } else {
+          CavaLogger.error("API", `${method} ${cleanEndpoint} -> ${statusLabel} (${durationMs}ms): ${error.message}`);
+        }
         throw error;
+      }
+
+      if (!quiet) {
+        const statusLabel = `${response.status} ${response.statusText || "OK"}`.trim();
+        CavaLogger.log("API", `${method} ${cleanEndpoint} -> ${statusLabel} (${durationMs}ms)`);
       }
 
       return data;
     } catch (err) {
       if (!err.status) {
+        const durationMs = Math.max(0, Math.round(performance.now() - startedAt));
         err.isNetworkError = true;
         err.message = `Cannot connect to backend server at ${baseUrl}. Ensure backend is running.`;
+        err._apiLogged = true;
+        CavaLogger.error("API", `${method} ${cleanEndpoint} -> Network Error (${durationMs}ms): Backend unreachable`);
       }
       throw err;
     }
@@ -95,8 +393,8 @@ const ApiService = {
   /**
    * GET /health — Checks backend status and model readiness
    */
-  async checkHealth() {
-    return this.request("/health", { method: "GET" });
+  async checkHealth(quiet = false) {
+    return this.request("/health", { method: "GET", _logMeta: { quiet } });
   },
 
   /**
@@ -274,16 +572,40 @@ const UI = {
    * - "Backend: Online"
    * - "Backend: Offline"
    */
-  async checkBackendStatus() {
+  _lastBackendState: null,
+  _lastDbState: null,
+
+  async checkBackendStatus(isBackgroundPoll = false) {
     const statusDot = document.getElementById("api-status-dot");
     const statusText = document.getElementById("api-status-text");
     if (!statusDot || !statusText) return;
 
+    const quietPoll = isBackgroundPoll && this._lastBackendState !== null;
+
     try {
-      const data = await ApiService.checkHealth();
+      const data = await ApiService.checkHealth(quietPoll);
       if (data && data.status === "running") {
         statusDot.className = "status-dot online";
         statusText.textContent = "Backend: Online";
+
+        if (this._lastBackendState !== "online") {
+          this._lastBackendState = "online";
+          CavaLogger.info(
+            "APP",
+            `Backend online (model_loaded=${Boolean(data.model_loaded)}, dataset_loaded=${Boolean(data.dataset_loaded)}, threshold=${data.optimal_threshold ?? 0.46})`
+          );
+        }
+
+        const dbOnline = String(data.database_status || "").toLowerCase() === "online";
+        const nextDbState = dbOnline ? "online" : "offline";
+        if (this._lastDbState !== nextDbState) {
+          this._lastDbState = nextDbState;
+          if (dbOnline) {
+            CavaLogger.info("DB", "Database connection online (TiDB Cloud)");
+          } else {
+            CavaLogger.warn("DB", `Database status: ${data.database_status || "offline"}`);
+          }
+        }
 
         // Dynamically update model name and database label from backend reflection
         if (data.model_name) {
@@ -299,10 +621,20 @@ const UI = {
       } else {
         statusDot.className = "status-dot offline";
         statusText.textContent = "Backend: Offline";
+        if (this._lastBackendState !== "offline") {
+          this._lastBackendState = "offline";
+          this._lastDbState = "offline";
+          CavaLogger.warn("APP", "Backend status offline or unexpected /health payload");
+        }
       }
     } catch (err) {
       statusDot.className = "status-dot offline";
       statusText.textContent = "Backend: Offline";
+      if (this._lastBackendState !== "offline") {
+        this._lastBackendState = "offline";
+        this._lastDbState = "offline";
+        CavaLogger.warn("DB", "Database connectivity check failed (backend offline)");
+      }
     }
   }
 };
@@ -311,6 +643,7 @@ const UI = {
    4. CAVA+ MASTER APPLICATION CONTROLLER
    ------------------------------------------------------------------------------ */
 const CavaApp = {
+  _activeTab: null,
   healthCheckIntervalId: null,
   dashboardBootstrapped: false,
   activePatientData: null,
@@ -318,17 +651,26 @@ const CavaApp = {
   auditRecords: [],
 
   async init() {
+    const initStart = performance.now();
+    CavaLogger.attachGlobalHandlers();
+    CavaLogger.info("APP", `Application initializing (logLevel=${CavaLogger.getLevel()})`);
+
     // 1. Setup listeners & simulator
     this.setupDoctorListeners();
-    this.updateSimulator();
+    this.updateSimulator("init");
 
     // Handle browser back/forward navigation cleanly
     window.addEventListener("popstate", () => {
+      CavaLogger.log("NAV", `Browser navigation state changed (${window.location.pathname}${window.location.search})`);
       this.resolveInitialRoute();
     });
 
     // 2. Resolve initial route directly without authentication
     this.resolveInitialRoute();
+
+    const initDuration = CavaLogger.formatDuration(initStart);
+    CavaLogger.info("APP", `Application initialized`);
+    CavaLogger.log("PERF", `Application initialization completed in ${initDuration}`);
   },
 
   resolveInitialRoute() {
@@ -343,6 +685,7 @@ const CavaApp = {
       Boolean(patientParam);
 
     if (requestedDashboard) {
+      CavaLogger.log("NAV", `Initial route resolved to dashboard (tab=${tabParam || "doctor"})`);
       this.enterDashboard({
         tab: (tabParam && ["doctor", "model", "audit"].includes(tabParam)) ? tabParam : "doctor",
         patientId: patientParam,
@@ -352,6 +695,7 @@ const CavaApp = {
     }
 
     // Default root URL: display the Landing Page
+    CavaLogger.log("NAV", "Initial route resolved to landing page");
     this.navigateTo("landing", { replace: false });
   },
 
@@ -374,6 +718,12 @@ const CavaApp = {
       } catch (_) {}
     }
 
+    if (targetView === "landing") {
+      CavaLogger.info("NAV", "Landing page loaded");
+    } else {
+      CavaLogger.info("NAV", "Dashboard opened");
+    }
+
     window.scrollTo({ top: 0, behavior: "smooth" });
   },
 
@@ -383,9 +733,9 @@ const CavaApp = {
       replace: options.replace
     });
 
-    UI.checkBackendStatus();
+    UI.checkBackendStatus(false);
     if (!this.healthCheckIntervalId) {
-      this.healthCheckIntervalId = setInterval(() => UI.checkBackendStatus(), 15000);
+      this.healthCheckIntervalId = setInterval(() => UI.checkBackendStatus(true), 15000);
     }
 
     if (!this.dashboardBootstrapped) {
@@ -393,7 +743,7 @@ const CavaApp = {
       this.refreshAuditTrail(false);
       this.refreshSavedPatients(false);
     }
-    this.renderOverviewAnalytics();
+    this.renderOverviewAnalytics(false);
 
     const targetTab = options.tab && ["doctor", "model", "audit"].includes(options.tab) ? options.tab : "doctor";
     this.switchTab(targetTab);
@@ -409,10 +759,14 @@ const CavaApp = {
     const backdrop = document.getElementById("sidebar-backdrop");
     if (!sidebar) return;
 
-    const shouldOpen = forceOpen !== null ? Boolean(forceOpen) : !sidebar.classList.contains("open");
+    const wasOpen = sidebar.classList.contains("open");
+    const shouldOpen = forceOpen !== null ? Boolean(forceOpen) : !wasOpen;
     sidebar.classList.toggle("open", shouldOpen);
     if (backdrop) {
       backdrop.classList.toggle("hidden", !shouldOpen);
+    }
+    if (wasOpen !== shouldOpen) {
+      CavaLogger.log("NAV", `Sidebar drawer ${shouldOpen ? "opened" : "closed"}`);
     }
   },
 
@@ -420,11 +774,13 @@ const CavaApp = {
     if (event) event.preventDefault();
     const topInput = document.getElementById("topbar-patient-search-input");
     const id = topInput ? topInput.value.trim() : "";
-    if (!id) {
+    if (!id || isNaN(parseInt(id, 10)) || parseInt(id, 10) <= 0) {
+      CavaLogger.warn("VALIDATION", "Topbar patient search failed: invalid or empty Patient ID");
       UI.toast("Input Required", "Enter a Patient ID to evaluate.", "warning");
       if (topInput) topInput.focus();
       return;
     }
+    CavaLogger.log("VALIDATION", "Topbar patient search input validated");
     this.loadPatient(id);
   },
 
@@ -486,10 +842,20 @@ const CavaApp = {
       }
     });
 
+    const tabChanged = this._activeTab !== tabId;
+    this._activeTab = tabId;
+
+    if (tabChanged) {
+      CavaLogger.info("NAV", `Active tab: ${pageMeta[tabId]?.title || tabId} (${tabId})`);
+      if (tabId === "model") {
+        CavaLogger.log("SIMULATOR", "Model Insights & Clinical Simulator opened");
+      }
+    }
+
     // Specific on-switch triggers
     if (tabId === "audit") {
       this.refreshAuditTrail(false);
-    } else if (tabId === "doctor") {
+    } else if (tabId === "doctor" && tabChanged) {
       this.refreshSavedPatients(false);
     }
 
@@ -507,10 +873,12 @@ const CavaApp = {
       searchForm.addEventListener("submit", (e) => {
         e.preventDefault();
         const id = searchInput.value.trim();
-        if (!id) {
+        if (!id || isNaN(parseInt(id, 10)) || parseInt(id, 10) <= 0) {
+          CavaLogger.warn("VALIDATION", "Patient search form failed: valid positive Patient ID required");
           UI.toast("Input Required", "Please enter a valid Patient ID.", "warning");
           return;
         }
+        CavaLogger.log("VALIDATION", "Patient search form validated");
         this.loadPatient(id);
       });
     }
@@ -561,6 +929,10 @@ const CavaApp = {
   },
 
   async loadPatient(patientId, encounterId = null) {
+    const opStart = performance.now();
+    const maskedPid = CavaLogger.maskId(patientId);
+    const encSuffixLog = encounterId ? ` (encounter=${CavaLogger.maskId(encounterId)})` : "";
+
     this.switchTab("doctor");
 
     const searchInput = document.getElementById("search-patient-id");
@@ -576,10 +948,30 @@ const CavaApp = {
     if (errorEl) errorEl.classList.add("hidden");
     if (contentEl) contentEl.classList.add("hidden");
 
+    CavaLogger.log("SEARCH", `Patient search started (Patient ${maskedPid}${encSuffixLog})`);
+    CavaLogger.log("ML", `Prediction started for Patient ${maskedPid}`);
+
     try {
       const predResponse = await ApiService.predictReadmission(patientId, encounterId);
       const selectedEncId = predResponse.patient_information?.encounter_id || encounterId || null;
       this.activePatientData = predResponse;
+
+      const prob = predResponse.readmission_prediction?.readmission_probability ?? 0;
+      const threshold = predResponse.readmission_prediction?.threshold ?? 0.46;
+      const risk = predResponse.readmission_prediction?.risk || "Unknown";
+      const probPct = Math.round(prob * 100);
+      const thresholdPct = Math.round(threshold * 100);
+      const source = predResponse.patient_source || "dataset";
+      const topFactor = predResponse.risk_explanation?.top_factor_column || "N/A";
+      const factorCount = Array.isArray(predResponse.risk_explanation?.factors)
+        ? predResponse.risk_explanation.factors.length
+        : 0;
+
+      CavaLogger.log("SEARCH", `Patient ${maskedPid} found (source=${source})`);
+      CavaLogger.info("ML", `Prediction completed for Patient ${maskedPid}`);
+      CavaLogger.info("ML", `Risk Probability: ${probPct}%`);
+      CavaLogger.info("ML", `Risk Category: ${String(risk).toUpperCase()}`);
+      CavaLogger.info("ML", `Threshold: ${thresholdPct}% (primary_factor=${topFactor}, explanation_factors=${factorCount})`);
 
       // 1. Render Prediction Result Card
       this.renderPredictionResult(predResponse);
@@ -608,6 +1000,7 @@ const CavaApp = {
 
       const encSuffix = selectedEncId ? ` (Encounter #${selectedEncId})` : "";
       UI.toast("Patient File Loaded", `Successfully evaluated Patient #${patientId}${encSuffix}`, "success");
+      CavaLogger.log("PERF", `Patient evaluation workflow completed in ${CavaLogger.formatDuration(opStart)}`);
 
       // Immediately refresh audit trail in background so new prediction appears with accurate IST timestamp
       this.refreshAuditTrail(false);
@@ -622,6 +1015,12 @@ const CavaApp = {
           </div>
         `;
       }
+      if (err.status === 404) {
+        CavaLogger.warn("SEARCH", `Patient ${maskedPid} not found`);
+      } else if (!err._apiLogged) {
+        CavaLogger.error("ERROR", `Patient search/prediction failed for ${maskedPid}: ${err.message}`);
+      }
+      CavaLogger.warn("ML", `Prediction aborted for Patient ${maskedPid}`);
       UI.toast("Patient Query Error", err.message, "error");
     }
   },
@@ -629,15 +1028,19 @@ const CavaApp = {
   async viewPatientHistoryFromSearch() {
     const searchInput = document.getElementById("search-patient-id");
     const id = searchInput ? searchInput.value.trim() : "";
-    if (!id) {
+    if (!id || isNaN(parseInt(id, 10)) || parseInt(id, 10) <= 0) {
+      CavaLogger.warn("VALIDATION", "View Visit History failed: valid positive Patient ID required");
       UI.toast("Input Required", "Please enter a valid Patient ID.", "warning");
       if (searchInput) searchInput.focus();
       return;
     }
+    CavaLogger.log("VALIDATION", "View Visit History input validated");
     await this.viewPatientEncounter(id, null, false, "history");
   },
 
   async viewPatientEncounter(patientId, encounterId = null, isNewlyCreatedVisit = false, scrollToTarget = "dossier") {
+    const opStart = performance.now();
+    const maskedPid = CavaLogger.maskId(patientId);
     this.switchTab("doctor");
 
     const searchInput = document.getElementById("search-patient-id");
@@ -652,6 +1055,8 @@ const CavaApp = {
     if (loadingEl) loadingEl.classList.remove("hidden");
     if (errorEl) errorEl.classList.add("hidden");
     if (contentEl) contentEl.classList.add("hidden");
+
+    CavaLogger.log("SEARCH", `Encounter lookup started (Patient ${maskedPid})`);
 
     try {
       const res = await ApiService.getPatient(patientId, encounterId);
@@ -677,6 +1082,7 @@ const CavaApp = {
       };
 
       this.activePatientData = viewData;
+      CavaLogger.log("SEARCH", `Encounter loaded for Patient ${maskedPid} (source=${patient.source})`);
 
       this.renderEncounterPreviewCard(viewData, isNewlyCreatedVisit);
       await this.loadAndRenderVisitHistory(patient.patient_id, patient.source, selectedEncId);
@@ -702,6 +1108,7 @@ const CavaApp = {
           "info"
         );
       }
+      CavaLogger.log("PERF", `Encounter view loaded in ${CavaLogger.formatDuration(opStart)}`);
     } catch (err) {
       if (loadingEl) loadingEl.classList.add("hidden");
       if (errorEl) {
@@ -709,6 +1116,11 @@ const CavaApp = {
         errorEl.innerHTML = `
           <strong>Notice:</strong> Unable to retrieve patient history: ${UI.escapeHtml(err.message)}
         `;
+      }
+      if (err.status === 404) {
+        CavaLogger.warn("SEARCH", `Patient ${maskedPid} encounter not found`);
+      } else if (!err._apiLogged) {
+        CavaLogger.error("ERROR", `Encounter lookup failed for ${maskedPid}: ${err.message}`);
       }
       UI.toast("Patient Query Error", err.message, "error");
     }
@@ -773,6 +1185,7 @@ const CavaApp = {
     try {
       const data = await ApiService.getPatientVisits(patientId, 100);
       const visits = data.visits || [];
+      CavaLogger.log("DB", `Visit history retrieved: ${visits.length} visit(s) for Patient ${CavaLogger.maskId(patientId)}`);
 
       if (visits.length === 0) {
         historyCard.classList.add("hidden");
@@ -825,6 +1238,7 @@ const CavaApp = {
 
       historyCard.classList.remove("hidden");
     } catch (err) {
+      CavaLogger.warn("DB", `Failed to retrieve visit history for Patient ${CavaLogger.maskId(patientId)}`);
       historyCard.classList.add("hidden");
     }
   },
@@ -834,9 +1248,11 @@ const CavaApp = {
     const countBadge = document.getElementById("saved-patients-count");
     if (!chipsContainer) return;
 
+    const loadStart = performance.now();
     try {
       const data = await ApiService.getSavedPatients(50);
       const patients = data.patients || [];
+      CavaLogger.log("DB", `Saved patients loaded: ${patients.length} record(s) (${CavaLogger.formatDuration(loadStart)})`);
 
       if (countBadge) {
         countBadge.textContent = `${patients.length} Saved`;
@@ -865,6 +1281,7 @@ const CavaApp = {
         UI.toast("Patients Synced", `Loaded ${patients.length} saved patient(s) from database.`, "info");
       }
     } catch (err) {
+      CavaLogger.warn("DB", `Failed to load saved patients: ${err.message}`);
       if (showToast) {
         UI.toast("Sync Failed", err.message || "Could not load saved patients from database.", "error");
       }
@@ -880,6 +1297,7 @@ const CavaApp = {
     }
     if (modal) {
       modal.classList.remove("hidden");
+      CavaLogger.log("APP", "Register New Patient modal opened");
       const firstInput = document.getElementById("np-patient-name");
       if (firstInput) firstInput.focus();
     }
@@ -887,7 +1305,10 @@ const CavaApp = {
 
   closeAddPatientModal() {
     const modal = document.getElementById("add-patient-modal");
-    if (modal) modal.classList.add("hidden");
+    if (modal) {
+      modal.classList.add("hidden");
+      CavaLogger.log("APP", "Register New Patient modal closed");
+    }
   },
 
   openAddVisitModal(prefillPatientId = null) {
@@ -905,6 +1326,7 @@ const CavaApp = {
 
     if (modal) {
       modal.classList.remove("hidden");
+      CavaLogger.log("APP", "Register New Visit modal opened");
       const pidInput = document.getElementById("nv-patient-id");
       if (prefillPatientId && pidInput) {
         pidInput.value = prefillPatientId;
@@ -925,7 +1347,10 @@ const CavaApp = {
 
   closeAddVisitModal() {
     const modal = document.getElementById("add-visit-modal");
-    if (modal) modal.classList.add("hidden");
+    if (modal) {
+      modal.classList.add("hidden");
+      CavaLogger.log("APP", "Register New Visit modal closed");
+    }
   },
 
   resetAddVisitStep2() {
@@ -959,6 +1384,7 @@ const CavaApp = {
     const pid = parseInt(rawPid, 10);
 
     if (!rawPid || isNaN(pid) || pid <= 0) {
+      CavaLogger.warn("VALIDATION", "Visit patient lookup failed: invalid Patient ID");
       this.resetAddVisitStep2();
       if (errorBox) {
         errorBox.textContent = "Please enter a valid positive Patient ID.";
@@ -968,6 +1394,7 @@ const CavaApp = {
       return;
     }
 
+    CavaLogger.log("SEARCH", `Looking up existing DB patient (${CavaLogger.maskId(pid)}) for new visit`);
     if (loadBtn) {
       loadBtn.disabled = true;
       loadBtn.textContent = "Loading...";
@@ -978,6 +1405,7 @@ const CavaApp = {
       const patient = patientRes.patient;
 
       if (!patient || patient.source !== "database") {
+        CavaLogger.warn("SEARCH", `Patient ${CavaLogger.maskId(pid)} is not registered in TiDB Cloud`);
         this.resetAddVisitStep2();
         const msg =
           patient && patient.source === "dataset"
@@ -1031,12 +1459,14 @@ const CavaApp = {
       if (btnSaveOnly) btnSaveOnly.disabled = false;
       if (btnSavePredict) btnSavePredict.disabled = false;
 
+      CavaLogger.info("SEARCH", `Existing DB patient ${CavaLogger.maskId(pid)} loaded for new visit`);
       UI.toast(
         "Patient Loaded",
         `Loaded Patient #${pid}${patient.patient_name ? ` (${patient.patient_name})` : ""}. Ready to record Encounter #${nextEncounterPreview}.`,
         "success"
       );
     } catch (err) {
+      CavaLogger.warn("SEARCH", `Existing patient lookup failed for ${CavaLogger.maskId(pid)}`);
       this.resetAddVisitStep2();
       if (errorBox) {
         errorBox.textContent =
@@ -1074,6 +1504,7 @@ const CavaApp = {
       isNaN(pid) ||
       Number(this.loadedVisitPatient.patient_id) !== pid
     ) {
+      CavaLogger.warn("VALIDATION", "New visit submission failed: existing patient not loaded");
       if (errorBox) {
         errorBox.textContent = "Please enter an existing Patient ID and click 'Load Patient' first.";
         errorBox.classList.remove("hidden");
@@ -1083,12 +1514,15 @@ const CavaApp = {
 
     const stayVal = parseInt(document.getElementById("nv-time-in-hospital")?.value, 10);
     if (isNaN(stayVal) || stayVal < 1 || stayVal > 14) {
+      CavaLogger.warn("VALIDATION", "New visit submission failed: Length of Stay must be 1–14 days");
       if (errorBox) {
         errorBox.textContent = "Length of Stay must be between 1 and 14 days.";
         errorBox.classList.remove("hidden");
       }
       return;
     }
+
+    CavaLogger.log("VALIDATION", `New visit form validated for Patient ${CavaLogger.maskId(pid)}`);
 
     const loadedClin = this.loadedVisitPatient.clinical_data || {};
     const extraMedOverrides = {};
@@ -1146,6 +1580,7 @@ const CavaApp = {
       const savedPid = savedVisit.patient_id || pid;
       const savedEncId = savedVisit.encounter_id;
 
+      CavaLogger.info("DB", `New visit saved for Patient ${CavaLogger.maskId(savedPid)}`);
       UI.toast(
         "New Visit Saved",
         `Patient #${savedPid} — Encounter #${savedEncId} created in TiDB Cloud.`,
@@ -1164,6 +1599,9 @@ const CavaApp = {
         await this.viewPatientEncounter(savedPid, savedEncId, true, "prediction");
       }
     } catch (err) {
+      if (!err._apiLogged) {
+        CavaLogger.error("DB", `Failed to save new visit for Patient ${CavaLogger.maskId(pid)}: ${err.message}`);
+      }
       if (errorBox) {
         errorBox.textContent = err.message || "Failed to save new visit in database.";
         errorBox.classList.remove("hidden");
@@ -1192,12 +1630,15 @@ const CavaApp = {
     const stayVal = parseInt(document.getElementById("np-time-in-hospital")?.value, 10);
 
     if (isNaN(stayVal) || stayVal < 1 || stayVal > 14) {
+      CavaLogger.warn("VALIDATION", "New patient submission failed: Length of Stay must be 1–14 days");
       if (errorBox) {
         errorBox.textContent = "Length of Stay must be between 1 and 14 days.";
         errorBox.classList.remove("hidden");
       }
       return;
     }
+
+    CavaLogger.log("VALIDATION", "New patient form validated");
 
     const payload = {
       patient_id: rawId ? parseInt(rawId, 10) : null,
@@ -1242,6 +1683,7 @@ const CavaApp = {
       const res = await ApiService.createPatient(payload);
       const savedPid = res.patient?.patient_id;
 
+      CavaLogger.info("DB", `New patient registered (${CavaLogger.maskId(savedPid)})`);
       UI.toast(
         "Patient Saved to Database",
         `Patient #${savedPid} is now saved in TiDB Cloud and accessible across devices.`,
@@ -1256,6 +1698,9 @@ const CavaApp = {
         await this.loadPatient(savedPid);
       }
     } catch (err) {
+      if (!err._apiLogged) {
+        CavaLogger.error("DB", `Failed to register patient: ${err.message}`);
+      }
       if (errorBox) {
         errorBox.textContent = err.message || "Failed to save patient in database.";
         errorBox.classList.remove("hidden");
@@ -1498,6 +1943,7 @@ const CavaApp = {
     // Dynamic Patient ID verification
     const activePid = patientId || this.activePatientData?.patient_id;
     if (!activePid) {
+      CavaLogger.warn("VALIDATION", "Recommendation submission failed: no active patient selected");
       if (errorBox) {
         errorBox.textContent = "Error: No active patient evaluated. Please search and evaluate a patient first.";
         errorBox.classList.remove("hidden");
@@ -1505,9 +1951,12 @@ const CavaApp = {
       return;
     }
 
+    const maskedPid = CavaLogger.maskId(activePid);
+
     // Validation 1: Primary recommendation
     let primaryRec = selectEl ? selectEl.value : "";
     if (!primaryRec || primaryRec.trim() === "") {
+      CavaLogger.warn("VALIDATION", `Recommendation submission failed for Patient ${maskedPid}: primary selection missing`);
       if (errorBox) {
         errorBox.textContent = "Please select a primary recommendation from the dropdown.";
         errorBox.classList.remove("hidden");
@@ -1520,6 +1969,7 @@ const CavaApp = {
     if (primaryRec === "Other (specify)") {
       const customVal = otherInput ? otherInput.value.trim() : "";
       if (!customVal) {
+        CavaLogger.warn("VALIDATION", `Recommendation submission failed for Patient ${maskedPid}: custom recommendation empty`);
         if (errorBox) {
           errorBox.textContent = "Please specify the custom primary recommendation.";
           errorBox.classList.remove("hidden");
@@ -1531,6 +1981,8 @@ const CavaApp = {
     }
 
     const additionalRec = additionalTextEl ? additionalTextEl.value.trim() : "";
+    CavaLogger.log("VALIDATION", `Recommendation form validated for Patient ${maskedPid}`);
+    CavaLogger.log("RECOMMENDATION", `Submission initiated for Patient ${maskedPid}`);
 
     // Show loading state
     if (btnSend) btnSend.disabled = true;
@@ -1539,6 +1991,8 @@ const CavaApp = {
     try {
       const result = await ApiService.saveRecommendation(activePid, primaryRec, additionalRec);
       const saved = result.recommendation;
+      CavaLogger.info("RECOMMENDATION", `Recommendation saved for Patient ${maskedPid} (status=${saved?.status || "Sent"})`);
+      CavaLogger.log("DB", `Recommendation record persisted for Patient ${maskedPid}`);
 
       if (successBox) {
         successBox.innerHTML = `
@@ -1591,6 +2045,9 @@ const CavaApp = {
       // Refresh history for this patient
       this.loadPatientRecommendations(activePid);
     } catch (err) {
+      if (!err._apiLogged) {
+        CavaLogger.error("RECOMMENDATION", `Recommendation submission failed for Patient ${maskedPid}: ${err.message}`);
+      }
       if (errorBox) {
         errorBox.textContent = `Error saving recommendation: ${err.message || 'Database write error'}`;
         errorBox.classList.remove("hidden");
@@ -1610,6 +2067,7 @@ const CavaApp = {
     try {
       const data = await ApiService.getRecommendations(patientId);
       const recs = data.recommendations || [];
+      CavaLogger.log("DB", `Prior recommendations retrieved: ${recs.length} record(s) for Patient ${CavaLogger.maskId(patientId)}`);
       if (recs.length === 0) {
         historyContainer.classList.add("hidden");
         historyList.innerHTML = "";
@@ -1627,7 +2085,7 @@ const CavaApp = {
         </div>
       `).join("");
     } catch (err) {
-      console.warn("Could not load previous recommendations:", err);
+      CavaLogger.warn("DB", `Could not load previous recommendations for Patient ${CavaLogger.maskId(patientId)}: ${err.message}`);
     }
   },
 
@@ -1695,7 +2153,8 @@ const CavaApp = {
       if (badge) badge.textContent = "Scenario: Low Risk (#8222157)";
     }
 
-    this.updateSimulator();
+    CavaLogger.log("SIMULATOR", `Scenario selected: ${type}`);
+    this.updateSimulator("scenario");
   },
 
   resetSimulator() {
@@ -1711,14 +2170,21 @@ const CavaApp = {
     if (sDiag) sDiag.value = 6;
     if (badge) badge.textContent = "Active Case: Standard";
 
-    this.updateSimulator();
+    CavaLogger.log("SIMULATOR", "Simulator reset to default parameters");
+    this.updateSimulator("reset");
   },
 
-  updateSimulator() {
+  updateSimulator(source = "slider") {
     const stay = parseInt(document.getElementById("slider-stay")?.value || 4, 10);
     const inpatient = parseInt(document.getElementById("slider-inpatient")?.value || 1, 10);
     const meds = parseInt(document.getElementById("slider-meds")?.value || 15, 10);
     const diag = parseInt(document.getElementById("slider-diag")?.value || 6, 10);
+
+    const inputsValid =
+      stay >= 1 && stay <= 14 &&
+      inpatient >= 0 && inpatient <= 8 &&
+      meds >= 1 && meds <= 60 &&
+      diag >= 1 && diag <= 16;
 
     // Update labels
     const setText = (id, txt) => {
@@ -1742,6 +2208,7 @@ const CavaApp = {
     const computedScore = Math.min(92.0, Math.max(8.0, baseRisk));
     const scoreVal = round(computedScore, 1);
     const isHigh = scoreVal >= 46.0;
+    const riskCategory = isHigh ? "HIGH" : "LOW";
 
     // Update UI elements
     const scoreDisplay = document.getElementById("sim-score-display");
@@ -1771,6 +2238,23 @@ const CavaApp = {
       if (priorityText) priorityText.textContent = "Priority: Standard (Routine Outpatient Review)";
       if (guidanceText) {
         guidanceText.textContent = `Simulated risk score (${scoreVal}%) is within the safe range below the 0.46 decision threshold. Standard outpatient discharge instructions and routine diabetic care recommended.`;
+      }
+    }
+
+    if (source !== "init") {
+      const logSimulation = () => {
+        if (inputsValid) {
+          CavaLogger.log("SIMULATOR", `Inputs validated (stay=${stay}d, inpatient=${inpatient}, meds=${meds}, diag=${diag})`);
+        } else {
+          CavaLogger.warn("VALIDATION", "Simulator inputs outside expected range; clamped to bounds");
+        }
+        CavaLogger.info("SIMULATOR", `Simulation result: ${scoreVal}% | Risk Category: ${riskCategory} (Threshold: 46%)`);
+      };
+
+      if (source === "slider") {
+        CavaLogger.debounce("simulator-slider", logSimulation, 220);
+      } else {
+        logSimulation();
       }
     }
   },
@@ -1819,6 +2303,7 @@ const CavaApp = {
     const spinner = document.getElementById("refresh-spinner");
     if (spinner) spinner.classList.add("spinning");
 
+    const loadStart = performance.now();
     try {
       const res = await ApiService.getAuditTrail();
       if (res && res.status === "success") {
@@ -1837,14 +2322,20 @@ const CavaApp = {
           if (footerModelEl) footerModelEl.textContent = `Model: ${modelName}`;
         }
 
-        this.filterAuditTable();
+        this.filterAuditTable(false);
+        CavaLogger.info("AUDIT", `Audit records loaded: ${this.auditRecords.length} record(s) (${CavaLogger.formatDuration(loadStart)})`);
 
         if (showToast) {
           UI.toast("Audit Trail Synchronized", `Successfully queried ${this.auditRecords.length} records from TiDB Cloud`, "info");
         }
+      } else {
+        CavaLogger.warn("AUDIT", "Unexpected /audit-trail response format");
       }
     } catch (err) {
-      console.warn("Audit trail sync warning:", err);
+      if (!err._apiLogged) {
+        CavaLogger.error("AUDIT", `Audit trail load failed: ${err.message}`);
+      }
+      CavaLogger.warn("DB", "Audit trail synchronization failed");
       const tbody = document.getElementById("audit-table-body");
       if (tbody) {
         tbody.innerHTML = `
@@ -1904,13 +2395,18 @@ const CavaApp = {
     setText("hero-kpi-high-pct", `${highPct}%`);
     setText("hero-kpi-avgrisk", `${dashAvgRisk.toFixed(1)}%`);
 
-    this.renderOverviewAnalytics();
+    this.renderOverviewAnalytics(false);
   },
 
-  renderOverviewAnalytics() {
+  renderOverviewAnalytics(userTriggered = true) {
     const donutContainer = document.getElementById("overview-risk-donut");
     const trendContainer = document.getElementById("overview-trend-chart");
     const dash = this.dashboardSummary || {};
+
+    if (userTriggered) {
+      const filterVal = document.getElementById("overview-trend-filter")?.value || "10";
+      CavaLogger.log("AUDIT", `Overview trend filter applied: ${filterVal}`);
+    }
 
     const total = Number(dash.unique_patients ?? dash.total_records ?? 0);
     const high = Number(dash.high_risk_count ?? 0);
@@ -2069,7 +2565,7 @@ const CavaApp = {
     }
   },
 
-  filterAuditTable() {
+  filterAuditTable(userTriggered = true) {
     const searchVal = document.getElementById("audit-search-input")?.value.trim().toLowerCase() || "";
     const statusVal = document.getElementById("audit-status-filter")?.value || "all";
     const sortVal = document.getElementById("audit-sort-order")?.value || "newest";
@@ -2101,6 +2597,13 @@ const CavaApp = {
     this.filteredAuditRecords = filtered;
     this.auditPage = 1; // Reset to page 1 on filter/sort change
     this.renderAuditTableCurrentPage();
+
+    if (userTriggered) {
+      const summary = `status=${statusVal}, sort=${sortVal}, query=${searchVal ? CavaLogger.maskId(searchVal) : "none"}, matches=${filtered.length}/${this.auditRecords.length}`;
+      CavaLogger.debounce("audit-filter", () => {
+        CavaLogger.log("AUDIT", `Filters applied (${summary})`);
+      }, searchVal ? 220 : 0);
+    }
   },
 
   resetAuditFilters() {
@@ -2112,7 +2615,8 @@ const CavaApp = {
     if (statusSelect) statusSelect.value = "all";
     if (sortSelect) sortSelect.value = "newest";
 
-    this.filterAuditTable();
+    this.filterAuditTable(false);
+    CavaLogger.info("AUDIT", `Audit filters cleared (showing ${this.filteredAuditRecords.length} records)`);
     UI.toast("Filters Cleared", "Displaying all audit records sorted by newest.", "info");
   },
 
@@ -2248,37 +2752,45 @@ const CavaApp = {
   },
 
   exportAuditCSV() {
+    CavaLogger.log("AUDIT", "CSV export initiated");
     if (!this.auditRecords || this.auditRecords.length === 0) {
+      CavaLogger.warn("AUDIT", "CSV export skipped: no audit records available");
       UI.toast("Export Notice", "No audit records available in TiDB Cloud database to export.", "warning");
       return;
     }
 
-    const headers = ["Prediction ID", "Patient ID", "Risk Percentage", "Risk Status", "Timestamp (IST)", "Timestamp (UTC)"];
-    const rows = this.auditRecords.map(r => {
-      const predId = r.prediction_id || `PRED_${String(r.id).padStart(4, '0')}`;
-      const istTime = this.formatTimestampIST(r.searched_at, r.searched_at_ist);
-      return [
-        predId,
-        r.patient_id,
-        r.risk_percentage,
-        r.risk_status,
-        `"${istTime}"`,
-        `"${r.searched_at}"`
-      ];
-    });
+    try {
+      const headers = ["Prediction ID", "Patient ID", "Risk Percentage", "Risk Status", "Timestamp (IST)", "Timestamp (UTC)"];
+      const rows = this.auditRecords.map(r => {
+        const predId = r.prediction_id || `PRED_${String(r.id).padStart(4, '0')}`;
+        const istTime = this.formatTimestampIST(r.searched_at, r.searched_at_ist);
+        return [
+          predId,
+          r.patient_id,
+          r.risk_percentage,
+          r.risk_status,
+          `"${istTime}"`,
+          `"${r.searched_at}"`
+        ];
+      });
 
-    const csvContent = [headers.join(","), ...rows.map(e => e.join(","))].join("\n");
-    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.setAttribute("href", url);
-    link.setAttribute("download", `cava_plus_audit_trail_ist_${new Date().toISOString().slice(0, 10)}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+      const csvContent = [headers.join(","), ...rows.map(e => e.join(","))].join("\n");
+      const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.setAttribute("href", url);
+      link.setAttribute("download", `cava_plus_audit_trail_ist_${new Date().toISOString().slice(0, 10)}.csv`);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
 
-    UI.toast("CSV Exported", `Exported ${this.auditRecords.length} audit records formatted in IST.`, "success");
+      CavaLogger.info("AUDIT", `CSV export completed (${this.auditRecords.length} records)`);
+      UI.toast("CSV Exported", `Exported ${this.auditRecords.length} audit records formatted in IST.`, "success");
+    } catch (err) {
+      CavaLogger.error("AUDIT", `CSV export failed: ${err.message}`);
+      UI.toast("Export Failed", "Unable to export audit CSV.", "error");
+    }
   }
 };
 
