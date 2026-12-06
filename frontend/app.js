@@ -7,7 +7,7 @@
  * 1. CONFIG: Automatic API URL detection (Local vs Deployed)
  * 2. ApiService: Native fetch() client for FastAPI (/health, /predict, /audit-trail)
  * 3. UI: Shared visualization, risk gauge, toast, and strict status indicator
- * 4. CavaApp: Master Three-Tab Application Controller (aliased to MediApp)
+ * 4. CavaApp: Master Three-Tab Application Controller
  * ==============================================================================
  */
 
@@ -15,8 +15,6 @@
    1. CONFIGURATION MODULE
    ------------------------------------------------------------------------------ */
 const CONFIG = {
-  MODEL_THRESHOLD: 0.46,
-
   /**
    * Automatically select the correct API Base URL:
    * - Localhost or 127.0.0.1: uses http://127.0.0.1:8000
@@ -114,7 +112,7 @@ const ApiService = {
   },
 
   /**
-   * GET /audit-trail — Retrieves SQLite prediction history records
+   * GET /audit-trail — Retrieves TiDB Cloud prediction history records
    */
   async getAuditTrail(patientId = null, limit = 150) {
     let endpoint = `/audit-trail?limit=${limit}`;
@@ -123,7 +121,7 @@ const ApiService = {
   },
 
   /**
-   * POST /recommendations — Saves a doctor's clinical follow-up recommendation into SQLite
+   * POST /recommendations — Saves a doctor's clinical follow-up recommendation into TiDB Cloud
    */
   async saveRecommendation(patientId, primaryRecommendation, additionalRecommendation = "") {
     return this.request("/recommendations", {
@@ -146,7 +144,7 @@ const ApiService = {
   },
 
   /**
-   * POST /patients — Registers a new patient record in SQLite for cross-device retrieval & prediction
+   * POST /patients — Registers a new patient record in TiDB Cloud for cross-device retrieval & prediction
    */
   async createPatient(payload) {
     return this.request("/patients", {
@@ -195,7 +193,7 @@ const ApiService = {
 };
 
 /* ------------------------------------------------------------------------------
-   4. UI UTILITIES & STRICT STATUS INDICATOR
+   3. UI UTILITIES & STRICT STATUS INDICATOR
    ------------------------------------------------------------------------------ */
 const UI = {
   escapeHtml(str) {
@@ -310,16 +308,12 @@ const UI = {
 };
 
 /* ------------------------------------------------------------------------------
-   5. CAVA+ MASTER APPLICATION CONTROLLER
+   4. CAVA+ MASTER APPLICATION CONTROLLER
    ------------------------------------------------------------------------------ */
 const CavaApp = {
-  currentView: "landing",
-  currentTab: "doctor",
   healthCheckIntervalId: null,
   dashboardBootstrapped: false,
   activePatientData: null,
-  activePatientVisits: [],
-  activeVisitEncounterId: null,
   loadedVisitPatient: null,
   auditRecords: [],
 
@@ -366,7 +360,6 @@ const CavaApp = {
     const dashboardEl = document.getElementById("dashboard-view");
 
     const targetView = view === "dashboard" ? "dashboard" : "landing";
-    this.currentView = targetView;
 
     if (landingEl) landingEl.classList.toggle("hidden", targetView !== "landing");
     if (dashboardEl) dashboardEl.classList.toggle("hidden", targetView !== "dashboard");
@@ -441,7 +434,6 @@ const CavaApp = {
   switchTab(tabId) {
     if (!["doctor", "model", "audit"].includes(tabId)) return;
 
-    this.currentTab = tabId;
     this.toggleSidebar(false);
 
     // Update Topbar Dynamic Heading
@@ -505,7 +497,7 @@ const CavaApp = {
   },
 
   /* --------------------------------------------------------------------------
-     B. TAB 2: DOCTOR PORTAL LOGIC
+     B. TAB 1: DOCTOR PORTAL LOGIC
      -------------------------------------------------------------------------- */
   setupDoctorListeners() {
     const searchForm = document.getElementById("doctor-search-form");
@@ -588,7 +580,6 @@ const CavaApp = {
       const predResponse = await ApiService.predictReadmission(patientId, encounterId);
       const selectedEncId = predResponse.patient_information?.encounter_id || encounterId || null;
       this.activePatientData = predResponse;
-      this.activeVisitEncounterId = selectedEncId;
 
       // 1. Render Prediction Result Card
       this.renderPredictionResult(predResponse);
@@ -686,7 +677,6 @@ const CavaApp = {
       };
 
       this.activePatientData = viewData;
-      this.activeVisitEncounterId = selectedEncId;
 
       this.renderEncounterPreviewCard(viewData, isNewlyCreatedVisit);
       await this.loadAndRenderVisitHistory(patient.patient_id, patient.source, selectedEncId);
@@ -775,7 +765,6 @@ const CavaApp = {
     if (!historyCard || !tbody) return;
 
     if (patientSource !== "database") {
-      this.activePatientVisits = [];
       historyCard.classList.add("hidden");
       tbody.innerHTML = "";
       return;
@@ -784,7 +773,6 @@ const CavaApp = {
     try {
       const data = await ApiService.getPatientVisits(patientId, 100);
       const visits = data.visits || [];
-      this.activePatientVisits = visits;
 
       if (visits.length === 0) {
         historyCard.classList.add("hidden");
@@ -837,7 +825,6 @@ const CavaApp = {
 
       historyCard.classList.remove("hidden");
     } catch (err) {
-      this.activePatientVisits = [];
       historyCard.classList.add("hidden");
     }
   },
@@ -1679,7 +1666,7 @@ const CavaApp = {
   },
 
   /* --------------------------------------------------------------------------
-     C. TAB 3: AI MODEL SIMULATOR & SCENARIOS
+     C. TAB 2: AI MODEL SIMULATOR & SCENARIOS
      -------------------------------------------------------------------------- */
   applyScenario(type) {
     const sStay = document.getElementById("slider-stay");
@@ -1743,8 +1730,8 @@ const CavaApp = {
     setText("val-meds", `${meds} Medications`);
     setText("val-diag", `${diag} Diagnoses`);
 
-    // Calibrated simulation aligned with the trained Random Forest feature importances
-    // Inpatient (importance ~6%), Stay (~3.7%), Meds (~3.1%), Diag (~2.5%)
+    // Calibrated simulation aligned with the Random Forest clinical drivers
+    // Inpatient (16.17% importance), Stay, Meds (3.65%), Diag (4.47%)
     let baseRisk = 18.0;
     baseRisk += inpatient * 11.5;   // Strongest utilization driver
     baseRisk += (stay - 1) * 2.8;   // Length of stay effect
@@ -1789,9 +1776,8 @@ const CavaApp = {
   },
 
   /* --------------------------------------------------------------------------
-     D. TAB 4: SQL DATABASE AUDIT TRAIL LOGIC (Modern Clinical Dashboard)
+     D. TAB 3: SQL DATABASE AUDIT TRAIL LOGIC (Modern Clinical Dashboard)
      -------------------------------------------------------------------------- */
-  auditRecords: [],
   filteredAuditRecords: [],
   auditPage: 1,
   auditPageSize: 8,
@@ -2296,9 +2282,7 @@ const CavaApp = {
   }
 };
 
-const MediApp = CavaApp;
 window.CavaApp = CavaApp;
-window.MediApp = MediApp;
 
 function round(num, decimals = 2) {
   const factor = Math.pow(10, decimals);

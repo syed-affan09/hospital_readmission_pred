@@ -7,7 +7,7 @@
 import os
 import logging
 from pathlib import Path
-from typing import Optional, List, Dict, Any
+from typing import Optional, Dict, Any
 
 import joblib
 import numpy as np
@@ -127,7 +127,6 @@ numerical_features = None
 categorical_features = None
 numerical_medians = None
 best_model_name = None
-target_mapping = None
 target_definition = None
 patient_dataset = None
 _explainer_cache = None
@@ -227,7 +226,6 @@ def load_artifacts():
     global categorical_features
     global numerical_medians
     global best_model_name
-    global target_mapping
     global target_definition
     global patient_dataset
 
@@ -261,10 +259,6 @@ def load_artifacts():
             target_definition = saved_package.get("target_definition")
             expected_features = list(saved_package["feature_columns"])
 
-        target_mapping = saved_package.get(
-            "target_mapping",
-            {"NO": 0, ">30": 1, "<30": 1}
-        )
         _build_explainer_cache()
 
     except Exception as e:
@@ -947,14 +941,8 @@ def predict_readmission(request: PatientPredictionRequest):
                 detail=f"Service initialization error: {str(load_error)}"
             )
 
-    # Step 2: Validate Patient ID
+    # Step 2: Patient ID (validated > 0 by PatientPredictionRequest)
     patient_id = request.patient_id
-
-    if patient_id <= 0:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Patient ID must be a positive integer."
-        )
 
     # Step 3: Search CSV first, then TiDB
     db_patient = None
